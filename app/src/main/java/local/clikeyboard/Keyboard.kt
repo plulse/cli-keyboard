@@ -114,7 +114,11 @@ open class Keyboard : InputMethodService(), Hands {
         box.addView(face, FrameLayout.LayoutParams(-1, -2)); face.cursor.pivotX = 0f; face.cursor.pivotY = 0f; box.addView(face.cursor, FrameLayout.LayoutParams(1, 1)); box.addView(cells, FrameLayout.LayoutParams(-1, 1)); box.addView(fill, FrameLayout.LayoutParams(-1, -1))
         return FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK); addView(box, FrameLayout.LayoutParams(-1, -2))
-            setOnApplyWindowInsetsListener { v, i -> val b = i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left, 0, b.right, b.bottom); i }
+            // Android draws its own buttons over the bottom of every keyboard, to switch and to hide it, and takes all taps there.
+            // That strip is 48 dp tall, but with swipe navigation Android reports less.
+            val strip = (48 * resources.displayMetrics.density).toInt()
+            setPadding(0, 0, 0, strip)
+            setOnApplyWindowInsetsListener { v, i -> val b = i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left, 0, b.right, maxOf(b.bottom, strip)); i }
         }
     }
     override fun onEvaluateFullscreenMode() = false
@@ -487,7 +491,7 @@ open class Keyboard : InputMethodService(), Hands {
         if (!::face.isInitialized) return
         if (seen != store.version) { english?.let { it.learned(store.words, store.pairs); seen = store.version } }
         val f = face
-        f.shift = shift; f.ctrl = ctrl; f.tab = tab.ordinal
+        f.shift = shift; f.ctrl = ctrl; f.japanese = japanese; f.tab = tab.ordinal
         f.tabs = Tab.entries.map { if (it == Tab.TYPE) (if (japanese) "ja" else "en") else it.label }
         val left = ArrayList<Bit>(); val right = ArrayList<Bit>()
         f.sign = tab.sign; f.caret = tab == Tab.TYPE || capturing

@@ -46,7 +46,7 @@ class Settings : Activity() {
     private fun title(t: String) = page.addView(words("\n## $t", Ink.LIGHT, 17f))
     private fun button(t: String, run: () -> Unit) = page.addView(words("[ $t ]").apply { setPadding(0, (13 * d).toInt(), 0, (13 * d).toInt()); isClickable = true; isFocusable = true; setBackgroundResource(android.R.drawable.list_selector_background); setOnClickListener { run() } })
     private fun box(hint: String, id: Int = View.NO_ID, multi: Boolean = false) = EditText(this).apply {
-        this.id = id; this.hint = hint; setTextColor(Ink.LIGHT); setHintTextColor(Ink.DIM); textSize = 16f; typeface = Ink.font(this@Settings); setBackgroundResource(R.drawable.chip); setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+        this.id = id; this.hint = hint; setTextColor(Ink.LIGHT); setHintTextColor(Ink.DIM); textSize = 16f; typeface = Ink.font(this@Settings); setTextCursorDrawable(android.graphics.drawable.GradientDrawable().apply { setColor(Ink.GREEN); setSize((2 * d).toInt(), 0) }); setBackgroundResource(R.drawable.chip); setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or if (multi) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0
     }
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
@@ -63,6 +63,7 @@ class Settings : Activity() {
         val at = words("${store.height}%")
         page.addView(at)
         page.addView(SeekBar(this).apply { min = 70; max = 140; progress = store.height
+            val green = android.content.res.ColorStateList.valueOf(Ink.GREEN); progressTintList = green; thumbTintList = green
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, v: Int, person: Boolean) { store.height = v; at.text = "$v%" }
                 override fun onStartTrackingTouch(s: SeekBar) {}

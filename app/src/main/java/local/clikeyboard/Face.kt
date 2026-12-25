@@ -40,7 +40,7 @@ class Bit(val text: String, val color: Int, val pick: Int = NONE, val ruby: Stri
 class Face(c: Context, private val hands: Hands) : View(c) {
     var layout = Layout.abc; private set
     var height100 = 100
-    var shift = 0; var ctrl = false
+    var shift = 0; var ctrl = false; var japanese = false
     var tabs = listOf<String>(); var tab = 0
     /** The prompt line: the sign before it, what sits on the left, and what sits on the right. */
     var sign = ">"; var left = listOf<Bit>(); var right = listOf<Bit>(); var caret = false
@@ -151,6 +151,18 @@ class Face(c: Context, private val hands: Hands) : View(c) {
                 k.flick.forEachIndexed { i, f -> when (i) {
                     0 -> text(c, f.toString(), r.left + 24 * u, y, s, dim); 1 -> text(c, f.toString(), x, r.top + 18 * v, s, dim)
                     2 -> text(c, f.toString(), r.right - 24 * u, y, s, dim); else -> text(c, f.toString(), x, y + 43 * v, s, dim) } }
+            }
+            Do.SPACE -> {
+                val ja = japanese
+                val lit = if (down) Ink.BLACK else Ink.LIGHT; val dim = if (down) Ink.DARK else Ink.DIM
+                // While swiping, the key says which language comes next.
+                if (finger != null && !finger.sliding && finger.way != TAP) text(c, if (ja) "English" else "日本語", x, y, 34 * scale, lit, heavy = true)
+                else {
+                    text(c, label, x, y - 17 * v, 31 * scale, lit, heavy = true)
+                    val size = 24 * scale; val low = y + 25 * v
+                    text(c, "◂", x - 74 * scale, low, size, lit); text(c, "▸", x + 74 * scale, low, size, lit)
+                    text(c, "en", x - 27 * scale, low, size, if (ja) dim else lit, heavy = !ja); text(c, "ja", x + 27 * scale, low, size, if (ja) lit else dim, heavy = ja)
+                }
             }
             else -> text(c, label, x, y, (if (k.w < 120) 26 else 31) * scale, if (down) Ink.BLACK else Ink.LIGHT, heavy = true)
         }

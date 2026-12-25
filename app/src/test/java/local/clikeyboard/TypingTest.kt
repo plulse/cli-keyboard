@@ -68,13 +68,26 @@ class TypingTest {
     private fun pass(ms: Long) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) }
     private fun key(label: String, dx: Float = 0f, dy: Float = 0f, hold: Long = 0) { val k = face.layout.keys.first { it.label == label }; touch(k.x + k.w / 2, 108 + (k.row + .5f) * 135, dx, dy, hold) }
     private fun type(s: String) = s.forEach { if (it == ' ') key("space") else key(it.toString()) }
-    private fun tab(i: Int) = touch((i + .5f) * 1080 / 7, view.measuredHeight - 40f)
+    private fun tab(i: Int) = touch((i + .5f) * 1080 / 7, face.height - 40f)
     private val text get() = box.text.toString()
     private fun shot(name: String) { val b = Bitmap.createBitmap(1080, view.measuredHeight, Bitmap.Config.ARGB_8888); view.draw(Canvas(b)); File("build/shots").mkdirs(); File("build/shots/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
 
     @Test fun fixesOnSpaceAndCapitalises() { type("helko wprld "); assertEquals("Hello world ", text) }
     @Test fun backspacePutsMyWordBack() { type("so wprld "); key("del"); assertEquals("So wprld", text); type(" "); assertEquals("So wprld ", text); type("wprld "); assertEquals("So wprld wprld ", text) }
     @Test fun showsAndTakesTheDimText() { type("keybo"); shot("1-english"); key("tab"); assertEquals("Keyboard ", text) }
+    @Test fun nothingUnderAndroidsOwnButtons() {
+        val strip = (48 * app.resources.displayMetrics.density).toInt()
+        for (reported in listOf(0, 46, strip + 20)) {
+            val i = android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 0, reported)).build()
+            view.dispatchApplyWindowInsets(i); lay()
+            assertEquals("reported $reported", maxOf(strip, reported), view.height - face.height)
+        }
+    }
+    @Test fun spaceShowsTheNextLanguage() {
+        val k = face.layout.keys.first { it.label == "space" }; val y = 108 + (k.row + .5f) * 135
+        send(MotionEvent.ACTION_DOWN, k.x + 100, y); send(MotionEvent.ACTION_MOVE, k.x + 250, y); shot("9-swiping"); assertTrue(face.layout === Layout.abc)
+        send(MotionEvent.ACTION_UP, k.x + 250, y); assertTrue(face.layout === Layout.kana)
+    }
     @Test fun nextWord() { type("thank "); val b = text; key("tab"); assertEquals(b + "you ", text) }
     @Test fun missedSpace() { type("one ofthe "); assertEquals("One of the ", text) }
     @Test fun swipeDownForSymbols() { type("a "); key("q", dy = 90f); key("d", dy = 90f); key("m", dy = 90f); assertEquals("A 1$!", text) }

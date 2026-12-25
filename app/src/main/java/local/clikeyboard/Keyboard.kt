@@ -105,10 +105,11 @@ open class Keyboard : InputMethodService(), Hands {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
                 fill.layout(0, 0, r - l, face.promptTall)
+                face.cursor.layout(0, 0, 1, 1)
                 cells.layout(0, face.promptTall, r - l, face.promptTall + face.keysTall)
             }
         }
-        box.addView(face, FrameLayout.LayoutParams(-1, -2)); box.addView(cells, FrameLayout.LayoutParams(-1, 1)); box.addView(fill, FrameLayout.LayoutParams(-1, -1))
+        box.addView(face, FrameLayout.LayoutParams(-1, -2)); face.cursor.pivotX = 0f; face.cursor.pivotY = 0f; box.addView(face.cursor, FrameLayout.LayoutParams(1, 1)); box.addView(cells, FrameLayout.LayoutParams(-1, 1)); box.addView(fill, FrameLayout.LayoutParams(-1, -1))
         return FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK); addView(box, FrameLayout.LayoutParams(-1, -2))
             setOnApplyWindowInsetsListener { v, i -> val b = i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left, 0, b.right, b.bottom); i }

@@ -51,8 +51,18 @@ class Face(c: Context, private val hands: Hands) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
     private val spots = ArrayList<Pair<RectF, Int>>()
-    private var blink = true
-    private val blinker = object : Runnable { override fun run() { blink = !blink; invalidate(0, 0, width, promptTall); postDelayed(this, 530) } }
+    /** The blinking cursor. It is a view of its own, so that a blink redraws only the cursor and not every key. */
+    val cursor = View(c).apply { setBackgroundColor(Ink.GREEN); visibility = GONE }
+    private var blinks = 0
+    private val blinker = object : Runnable {
+        override fun run() {
+            // It stops blinking after a while, to save the battery.
+            if (++blinks > 40) { cursor.alpha = 1f; return }
+            cursor.alpha = 1f - cursor.alpha; postDelayed(this, 530)
+        }
+    }
+    private fun wake() { blinks = 0; cursor.alpha = 1f; removeCallbacks(blinker); postDelayed(blinker, 530) }
+    private fun caretAt(x: Float, w: Float) { cursor.visibility = VISIBLE; cursor.translationX = x; cursor.translationY = promptTall / 2f - 24 * u; cursor.scaleX = w; cursor.scaleY = 48 * u }
 
     val promptTall get() = (PROMPT * u).toInt()
     val keysTall get() = (ROW * v * layout.rows).toInt()
@@ -67,7 +77,7 @@ class Face(c: Context, private val hands: Hands) : View(c) {
     }
     private val sx get() = width / 1080f
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed(blinker, 530) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); wake() }
     override fun onDetachedFromWindow() { removeCallbacks(blinker); timers.forEach(::removeCallbacks); timers.clear(); super.onDetachedFromWindow() }
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, heavy: Boolean = false, align: Paint.Align = Paint.Align.CENTER) {
@@ -98,10 +108,9 @@ class Face(c: Context, private val hands: Hands) : View(c) {
             text(c, b.text, x, mid, size, b.color, align = Paint.Align.LEFT)
             if (b.pick != Bit.NONE) spots += RectF(x - 8 * u, 0f, x + w + 8 * u, promptTall.toFloat()) to b.pick
             x += w
-            if (caret && b.pick == Bit.TYPED && blink) { box.set(x + 3 * u, mid - 24 * u, x + 7 * u, mid + 24 * u); fill(c, box, Ink.GREEN) }
-            if (caret && b.pick == Bit.TYPED) x += 10 * u
+            if (caret && b.pick == Bit.TYPED) { caretAt(x + 3 * u, 4 * u); x += 10 * u }
         }
-        if (caret && left.none { it.pick == Bit.TYPED } && blink) { box.set(x, mid - 24 * u, x + 22 * u, mid + 24 * u); fill(c, box, Ink.GREEN) }
+        if (!caret) cursor.visibility = GONE else if (left.none { it.pick == Bit.TYPED }) caretAt(x, 22 * u)
         // The right side fits as many as it can, in order, pushed to the edge.
         val room = width - 28 * u - (x + 40 * u)
         val more = right.lastOrNull { it.pick == Bit.MORE }
@@ -194,6 +203,7 @@ class Face(c: Context, private val hands: Hands) : View(c) {
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val i = e.actionIndex; val id = e.getPointerId(i)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) wake()
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> touch(id, e.getX(i), e.getY(i))
             MotionEvent.ACTION_MOVE -> for (n in 0 until e.pointerCount) fingers[e.getPointerId(n)]?.let { move(it, e.getX(n), e.getY(n)) }

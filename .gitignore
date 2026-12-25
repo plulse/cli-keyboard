@@ -4,3 +4,4 @@ dist/
 local.properties
 *.jks
 signing.properties
+.idea/

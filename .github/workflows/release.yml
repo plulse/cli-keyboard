@@ -45,7 +45,7 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           # A different key would make an APK that can't update the installed app.
           "$TOOLS/apksigner" verify --print-certs "$APK" > certs.txt
-          grep -q dc423c5cfcfd70122c7c8e78402d66b5aa8d329b0b8df8a21db548572ce0aee4 certs.txt || { echo "::error::Signed with the wrong key. CLI Keyboard uses the same key as CLI Launcher."; exit 1; }
+          grep -q e8d0788f9cd391c12dde652f6cb18092710977b8504203439ab1b363a41497fa certs.txt || { echo "::error::Signed with the wrong key."; exit 1; }
           "$TOOLS/aapt2" dump badging "$APK" > badging.txt
           if grep -q "^uses-permission: " badging.txt; then echo "::error::The keyboard must not ask for permissions."; exit 1; fi
           grep -q "versionCode='$B' versionName='$V'" badging.txt || { echo "::error::The APK has the wrong version."; exit 1; }

@@ -79,9 +79,10 @@ class Settings : Activity() {
         page.addView(words(if (known.isEmpty()) "None yet. A new word is learned the second time you use it." else "Tap a word to forget it.", Ink.DIM))
         for (w in known.keys.take(300)) button(w) { ask("Forget \"$w\"?") { store.forget(w); draw() } }
         if (known.isNotEmpty() || store.pairs.isNotEmpty()) button("forget everything") { ask("Forget all learned words and word pairs?") { store.forgetAll(); draw() } }
+        Keyboard.engine?.let { e -> button("forget Japanese choices") { ask("Forget which kanji you picked before?") { e.forgetAll() } } }
 
         title("backup")
-        page.addView(words("Settings, shortcuts and learned words. Not the clipboard.", Ink.DIM))
+        page.addView(words("Settings, shortcuts and learned words. Not the clipboard, or your kanji choices.", Ink.DIM))
         button("save to a file") { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "cli-keyboard-backup.json").addCategory(Intent.CATEGORY_OPENABLE), 1) }
         button("load from a file") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 2) }
 

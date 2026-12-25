@@ -5,3 +5,4 @@ local.properties
 *.jks
 signing.properties
 .idea/
+app/src/main/jniLibs/x86_64/

@@ -23,6 +23,8 @@ android {
         targetSdk = 36
         versionCode = code
         versionName = name
+        // Phones are arm64. Add -Pabi=x86_64 for a virtual phone on a PC.
+        ndk { abiFilters += (findProperty("abi") as String?) ?: "arm64-v8a" }
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {

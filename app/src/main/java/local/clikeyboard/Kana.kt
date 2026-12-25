@@ -6,13 +6,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Something the prompt line can put in the text. [used] is how many letters of the reading it covers. */
-class Cand(val text: String, val reading: String, val used: Int = reading.length, val id: Int = -1)
+/** Something the prompt line can put in the text. [used] is how many letters it covers of what was typed. [typed] is what the engine was given. */
+class Cand(val text: String, val reading: String, val used: Int = reading.length, val id: Int = -1, val typed: String? = null)
 
 /** Turns kana into kanji. */
 interface Engine {
     fun convert(reading: String): List<Cand>
     fun chosen(c: Cand) {}
+    fun save() {}
+    fun forgetAll() {}
 }
 
 /** Kana rules: flicks, repeated taps, small and voiced kana, and the plain candidates that need no dictionary. */

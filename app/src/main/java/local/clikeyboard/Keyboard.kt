@@ -65,6 +65,8 @@ open class Keyboard : InputMethodService(), Hands {
     // Japanese: the kana so far.
     private val kana = StringBuilder()
     private var cands = listOf<Cand>()
+    /** True if Japanese was picked since the engine last saved. */
+    private var picked = false
     private var pick = -1
     private var lastKey = ' '; private var lastTime = 0L
     private var japanese = false
@@ -144,7 +146,10 @@ open class Keyboard : InputMethodService(), Hands {
     private var isTerminal = false
     private var numbers = false
 
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); reset(); store.save(); clearFill() }
+    override fun onFinishInputView(finishing: Boolean) {
+        super.onFinishInputView(finishing); reset(); store.save(); clearFill()
+        if (picked) { picked = false; val e = engine; thread { e?.save() } }
+    }
     private fun reset() { taps.clear(); kana.clear(); cands = emptyList(); pick = -1; offer = null; prev = null; asTyped = false; undo = null; full = false }
 
     /** If the person moves the cursor out of the word, the word is finished as it stands. */
@@ -410,7 +415,7 @@ open class Keyboard : InputMethodService(), Hands {
     private fun commitKana(which: Int = pick) {
         val c = cands.getOrNull(which); val ic = currentInputConnection
         ic?.commitText(c?.text ?: kana.toString(), 1)
-        if (c != null && !secret) engine?.chosen(c)
+        if (c != null && !secret) { engine?.chosen(c); picked = true }
         val rest = if (c != null) kana.substring(c.used.coerceAtMost(kana.length)) else ""
         kana.clear(); kana.append(rest); pick = -1; lastKey = ' '
         cands = Kana.candidates(rest, engine); full = full && rest.isNotEmpty()
@@ -583,9 +588,11 @@ open class Keyboard : InputMethodService(), Hands {
         @Volatile var english: English? = null
         @Volatile var emoji: Emoji? = null
         @Volatile var engine: Engine? = null
+        private var tried = false
         @Synchronized fun ready(c: android.content.Context) {
             if (english == null) english = English(c.assets.open("en.txt"), c.assets.open("en2.txt"))
             if (emoji == null) emoji = android.graphics.Paint().let { p -> Emoji(c.assets.open("emoji.txt"), p::hasGlyph) }
+            if (engine == null && !tried) { tried = true; engine = Mozc.load(c.applicationContext) }
         }
     }
 }

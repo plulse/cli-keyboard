@@ -153,15 +153,13 @@ class Face(c: Context, private val hands: Hands) : View(c) {
                     2 -> text(c, f.toString(), r.right - 24 * u, y, s, dim); else -> text(c, f.toString(), x, y + 43 * v, s, dim) } }
             }
             Do.SPACE -> {
-                val ja = japanese
-                val lit = if (down) Ink.BLACK else Ink.LIGHT; val dim = if (down) Ink.DARK else Ink.DIM
-                // While swiping, the key says which language comes next.
-                if (finger != null && !finger.sliding && finger.way != TAP) text(c, if (ja) "English" else "日本語", x, y, 34 * scale, lit, heavy = true)
-                else {
-                    text(c, label, x, y - 17 * v, 31 * scale, lit, heavy = true)
-                    val size = 24 * scale; val low = y + 25 * v
-                    text(c, "◂", x - 74 * scale, low, size, lit); text(c, "▸", x + 74 * scale, low, size, lit)
-                    text(c, "en", x - 27 * scale, low, size, if (ja) dim else lit, heavy = !ja); text(c, "ja", x + 27 * scale, low, size, if (ja) lit else dim, heavy = ja)
+                val ja = japanese; val lit = if (down) Ink.BLACK else Ink.LIGHT; val dim = if (down) Ink.DARK else Ink.DIM
+                val swiping = finger != null && !finger.sliding && finger.way != TAP
+                // While swiping, the key names the language that comes next.
+                text(c, if (!swiping) label else if (ja) "English" else "日本語", x, y, 31 * scale, lit, heavy = true)
+                if (!swiping) {
+                    text(c, "‹", r.left + 22 * u, y, 38 * scale, dim); text(c, "›", r.right - 22 * u, y, 38 * scale, dim)
+                    text(c, if (ja) "en" else "ja", r.right - 24 * u, r.top + 20 * v, 24 * scale, dim)
                 }
             }
             else -> text(c, label, x, y, (if (k.w < 120) 26 else 31) * scale, if (down) Ink.BLACK else Ink.LIGHT, heavy = true)

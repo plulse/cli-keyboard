@@ -22,7 +22,7 @@ The tests type on the real keyboard at the Flip 7's size, and save pictures to `
 `tools/` has the scripts that build the word lists and the Mozc engine. `tools/phone_test.sh` types on a virtual phone.
 
 ## Releasing
-Change `VERSION`, add one to `BUILD`, add a heading to `CHANGELOG.md`, then run the Release workflow. It needs the `SIGNING_KEY` secret.
+Change `VERSION`, add one to `BUILD`, add a heading to `CHANGELOG.md`, then run the Release workflow. It needs the `SIGNING_KEY` secret, the same one as CLI Launcher.
 
 ## Licences
 The word list `en.txt` is under CC BY-SA 4.0. Every source is listed in `app/src/main/assets/licences.txt`, which the app shows too.

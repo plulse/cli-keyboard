@@ -1,0 +1,63 @@
+# Builds, tests, signs and publishes the version named in VERSION. It only runs when started by hand:
+# Actions tab > Release > Run workflow. If that version is already published, it only tests the build.
+name: Release
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check the signing key is there
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          [ -n "$SIGNING_KEY" ] || { echo "::error::There is no repository secret named SIGNING_KEY. Add it in Settings > Secrets and variables > Actions, under Repository secrets."; exit 1; }
+          printf %s "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d 2>/dev/null | tar tz >/dev/null 2>&1 || { echo "::error::SIGNING_KEY is not complete. Copy the whole text again."; exit 1; }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test
+        run: ./gradlew testDebugUnitTest -ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2
+      - name: Build and sign
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          set -eu
+          trap 'rm -f release.jks signing.properties' EXIT
+          printf %s "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d | tar xz release.jks signing.properties
+          ./gradlew assembleRelease
+      - name: Check the APK
+        run: |
+          set -eu
+          V=$(cat VERSION); B=$(cat BUILD); APK="cli-keyboard-$V.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          # A different key would make an APK that can't update the installed app.
+          grep -qi "$(tr -d '[:space:]:' < signing-fingerprint.txt)" certs.txt || { echo "::error::Signed with the wrong key."; exit 1; }
+          "$TOOLS/aapt2" dump badging "$APK" > badging.txt
+          if grep -q "^uses-permission: " badging.txt; then echo "::error::The keyboard must not ask for permissions."; exit 1; fi
+          grep -q "versionCode='$B' versionName='$V'" badging.txt || { echo "::error::The APK has the wrong version."; exit 1; }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          V=$(cat VERSION)
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "::notice::v$V is already published, so nothing was released. The build and signing key both work."
+            exit 0
+          fi
+          awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md > notes.txt
+          gh release create "v$V" --target "$GITHUB_SHA" --title "CLI Keyboard $V" --notes-file notes.txt "cli-keyboard-$V.apk"

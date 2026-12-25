@@ -1,0 +1,590 @@
+package local.clikeyboard
+
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.Icon
+import android.icu.text.BreakIterator
+import android.inputmethodservice.InputMethodService
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.util.Size
+import android.view.Gravity
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.Toast
+import android.widget.inline.InlinePresentationSpec
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.common.ImageViewStyle
+import androidx.autofill.inline.common.TextViewStyle
+import androidx.autofill.inline.common.ViewStyle
+import androidx.autofill.inline.v1.InlineSuggestionUi
+import kotlin.concurrent.thread
+
+/** The keyboard. It holds the word being typed, and passes everything else straight to the app. */
+open class Keyboard : InputMethodService(), Hands {
+    enum class Tab(val label: String, val sign: String = ">") { TYPE("en"), CLIP("clip"), TEXT("text"), UNITS("units", "units>"), EMOJI("emoji", "find>"), NOTE("note", "note>"), CMD("cmd", "$") }
+
+    private lateinit var store: Store
+    private lateinit var face: Face
+    private lateinit var cells: Cells
+    private lateinit var fill: HorizontalScrollView
+    private lateinit var fillRow: LinearLayout
+    private val main = Handler(Looper.getMainLooper())
+    private var seen = -1
+
+    // What kind of box is being typed in.
+    private var app = ""
+    private var raw = false      // a terminal: keys go straight through
+    private var plain = false    // passwords, addresses and the like: no suggestions
+    private var secret = false   // nothing may be remembered
+    private var careful = false  // terminal and code apps: suggest, but never change a word
+    private var info: EditorInfo? = null
+
+    // English: the taps of the word so far.
+    private val taps = ArrayList<Tap>()
+    private var prev: String? = null
+    private var offer: Offer? = null
+    private var asTyped = false
+    private var undo: Triple<String, String, String>? = null
+    // Japanese: the kana so far.
+    private val kana = StringBuilder()
+    private var cands = listOf<Cand>()
+    private var pick = -1
+    private var lastKey = ' '; private var lastTime = 0L
+    private var japanese = false
+    private var symbols = false
+    private var full = false
+
+    private var tab = Tab.TYPE
+    /** What is typed for a tool rather than for the app. */
+    private val own = StringBuilder()
+    private var finding = false
+    private val capturing get() = tab == Tab.UNITS || tab == Tab.NOTE || tab == Tab.CMD || tab == Tab.EMOJI && finding
+
+    private var shift = 0
+    private var shiftTime = 0L
+    private var ctrl = false
+
+    override fun onCreate() {
+        super.onCreate()
+        store = Store.of(this)
+        thread { ready(this) ; main.post { if (::face.isInitialized) refresh() } }
+        val clips = getSystemService(ClipboardManager::class.java)
+        clips.addPrimaryClipChangedListener(copied)
+    }
+    override fun onDestroy() { getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied); store.save(); super.onDestroy() }
+    private val copied = ClipboardManager.OnPrimaryClipChangedListener {
+        val c = runCatching { getSystemService(ClipboardManager::class.java).primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
+        if (secret || c.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
+        if (c.itemCount > 0) c.getItemAt(0).text?.let { store.clip(it.toString()) }
+        if (tab == Tab.CLIP) refresh()
+    }
+
+    override fun onCreateInputView(): View {
+        face = Face(this, this)
+        cells = Cells(this).apply { visibility = View.GONE }
+        fillRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        fill = HorizontalScrollView(this).apply { setBackgroundColor(Color.BLACK); isHorizontalScrollBarEnabled = false; addView(fillRow, ViewGroup.LayoutParams(-2, -1)); visibility = View.GONE }
+        val box = object : FrameLayout(this) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                fill.layout(0, 0, r - l, face.promptTall)
+                cells.layout(0, face.promptTall, r - l, face.promptTall + face.keysTall)
+            }
+        }
+        box.addView(face, FrameLayout.LayoutParams(-1, -2)); box.addView(cells, FrameLayout.LayoutParams(-1, 1)); box.addView(fill, FrameLayout.LayoutParams(-1, -1))
+        return FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK); addView(box, FrameLayout.LayoutParams(-1, -2))
+            setOnApplyWindowInsetsListener { v, i -> val b = i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()); v.setPadding(b.left, 0, b.right, b.bottom); i }
+        }
+    }
+    override fun onEvaluateFullscreenMode() = false
+
+    override fun onStartInputView(i: EditorInfo, again: Boolean) {
+        super.onStartInputView(i, again)
+        window.window?.navigationBarColor = Color.BLACK
+        val same = again && info?.packageName == i.packageName && info?.fieldId == i.fieldId
+        info = i
+        reset()
+        app = i.packageName ?: ""
+        val kind = i.inputType and InputType.TYPE_MASK_CLASS; val sort = i.inputType and InputType.TYPE_MASK_VARIATION
+        raw = i.inputType == InputType.TYPE_NULL
+        val password = kind == InputType.TYPE_CLASS_TEXT && sort in setOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) ||
+            kind == InputType.TYPE_CLASS_NUMBER && sort == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val terminal = app in TERMINALS || raw
+        plain = raw || password && app !in TERMINALS || kind != InputType.TYPE_CLASS_TEXT || sort in setOf(InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        secret = password || i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        careful = terminal || app in CODE || i.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
+        isTerminal = terminal
+        if (!same) { tab = Tab.TYPE; own.clear(); finding = false; symbols = false; shift = 0; ctrl = false }
+        numbers = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME
+        japanese = !password && store.japanese(app)
+        face.height100 = store.height
+        face.requestLayout()
+        if (!again) clearFill()
+        autoShift(); refresh()
+    }
+    private var isTerminal = false
+    private var numbers = false
+
+    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); reset(); store.save(); clearFill() }
+    private fun reset() { taps.clear(); kana.clear(); cands = emptyList(); pick = -1; offer = null; prev = null; asTyped = false; undo = null; full = false }
+
+    /** If the person moves the cursor out of the word, the word is finished as it stands. */
+    override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
+        super.onUpdateSelection(os, oe, ns, ne, cs, ce)
+        if ((taps.isNotEmpty() || kana.isNotEmpty()) && !raw) {
+            if (cs >= 0 && (ns != ce || ne != ce)) { currentInputConnection?.finishComposingText(); reset(); refresh() }
+        } else if (!capturing) { val was = shift; autoShift(); if (taps.isEmpty() && kana.isEmpty()) { if (undo == null) prev = null; if (was != shift || prev == null) refresh() } }
+    }
+
+    // Typing.
+
+    override fun letter(s: String, x: Float, y: Float) {
+        val c = s[0]
+        if (capturing) { own.append(s); afterLetter(); refresh(); return }
+        if (ctrl) { sendCtrl(c); return }
+        if (raw || plain) { currentInputConnection?.commitText(s, 1); afterLetter(); refresh(); return }
+        if (c == '\'' && taps.isEmpty()) { symbol(s); return }
+        undo = null
+        if (taps.isEmpty()) begin()
+        taps += Tap(c, x, y)
+        currentInputConnection?.setComposingText(word(), 1)
+        afterLetter(); refresh()
+    }
+    private fun word() = String(CharArray(taps.size) { taps[it].c })
+
+    /** Starting to type in the middle of or straight after a word carries on with that word. */
+    private fun begin() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(80, 0)?.toString() ?: ""
+        val part = before.takeLastWhile { it.isLetter() && it < '\u0250' || it == '\'' }.trimStart('\'')
+        asTyped = careful || ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetter() == true || part.isEmpty() && before.lastOrNull()?.let { it.isDigit() || it in "_/\\@#:-." } == true
+        if (part.isNotEmpty() && part.length < 24) {
+            ic.beginBatchEdit(); ic.deleteSurroundingText(part.length, 0); ic.setComposingText(part, 1); ic.endBatchEdit()
+            part.forEach { taps += Tap(it) }
+        }
+        prev = before(before.dropLast(part.length))
+    }
+    /** The word before the cursor, or null at the start of a sentence. */
+    private fun before(text: String): String? {
+        val t = text.trimEnd(' ')
+        if (t.length == text.length && text.isNotEmpty()) return null
+        return t.takeLastWhile { it.isLetter() || it == '\'' }.trim('\'').ifEmpty { null }
+    }
+    private fun afterLetter() { if (shift == 1) shift = 0 }
+
+    override fun symbol(s: String) {
+        if (capturing) { own.append(s); refresh(); return }
+        if (ctrl && s.length == 1) { sendCtrl(s[0]); return }
+        val accent = s[0].isLetter()
+        if (accent && !raw && !plain) { undo = null; if (taps.isEmpty()) begin(); taps += Tap(s[0]); asTyped = true; currentInputConnection?.setComposingText(word(), 1); afterLetter(); refresh(); return }
+        if (kana.isNotEmpty()) commitKana()
+        finishWord(s[0] in ".,!?;:", s)
+        currentInputConnection?.commitText(s, 1)
+        afterLetter(); autoShift(); refresh()
+    }
+
+    /** Ends the word: puts in the fix if there is one and [fixing], and remembers the word. */
+    private fun finishWord(fixing: Boolean, then: String) {
+        if (taps.isEmpty()) return
+        val ic = currentInputConnection
+        val typed = word()
+        val fix = if (fixing && !asTyped) (offer ?: work())?.fix else null
+        val last = fix ?: typed
+        if (fix != null) ic?.commitText(fix, 1) else ic?.finishComposingText()
+        remember(last, fix == null)
+        undo = if (fix != null) Triple(typed, fix, then) else null
+        taps.clear(); offer = null; asTyped = false
+        prev = last.substringAfterLast(' ')
+        if (then.isNotBlank()) prev = null
+    }
+    private fun remember(w: String, asWritten: Boolean, by: Int = 1) {
+        if (secret || careful || w.any { !it.isLetter() && it != '\'' && it != ' ' }) return
+        val en = english
+        val one = w.substringAfterLast(' ')
+        store.learn(prev, one, asWritten && en != null && !en.knows(one), by)
+    }
+    private fun work(): Offer? = english?.offer(taps, prev)
+
+    override fun press(act: Do) {
+        when (act) {
+            Do.SHIFT -> { val now = SystemClock.uptimeMillis(); shift = if (shift == 0) 1 else if (shift == 1 && now - shiftTime < 350) 2 else 0; shiftTime = now; refresh() }
+            Do.SYM -> { symbols = true; refresh() }
+            Do.ABC -> { symbols = false; refresh() }
+            Do.CTRL -> { ctrl = !ctrl; refresh() }
+            Do.EMOJI -> tab(Tab.EMOJI.ordinal)
+            Do.ESC -> key(KeyEvent.KEYCODE_ESCAPE)
+            Do.UP -> key(KeyEvent.KEYCODE_DPAD_UP)
+            Do.DOWN -> key(KeyEvent.KEYCODE_DPAD_DOWN)
+            Do.LEFT -> if (kana.isEmpty()) cursor(-1)
+            Do.RIGHT -> if (kana.isEmpty()) cursor(1) else { lastKey = ' ' }
+            Do.SPACE -> space()
+            Do.ENTER -> enter()
+            Do.TAB -> tabKey()
+            Do.TURN -> turn()
+            Do.DEL -> del()
+            Do.TEXT, Do.KANA -> {}
+        }
+    }
+
+    private fun space() {
+        if (capturing) { own.append(' '); refresh(); return }
+        if (ctrl) { sendCtrl(' '); return }
+        if (kana.isNotEmpty()) { if (cands.isNotEmpty()) { pick = (pick + 1) % cands.size; showKana(); refresh() }; return }
+        val ic = currentInputConnection ?: return
+        if (raw) { ic.commitText(" ", 1); return }
+        if (japanese && !symbols && !plain) { ic.commitText("　", 1); return }
+        if (shortcut()) return
+        finishWord(true, " ")
+        ic.commitText(" ", 1)
+        autoShift(); refresh()
+    }
+    /** ";addr" and a space becomes the address. */
+    private fun shortcut(): Boolean {
+        val all = store.shortcuts; if (all.isEmpty() || secret && plain) return false
+        val ic = currentInputConnection ?: return false
+        val last = ic.getTextBeforeCursor(40, 0)?.toString()?.takeLastWhile { !it.isWhitespace() } ?: return false
+        val to = all[last] ?: return false
+        ic.beginBatchEdit(); ic.finishComposingText(); ic.deleteSurroundingText(last.length, 0); ic.commitText("$to ", 1); ic.endBatchEdit()
+        reset(); autoShift(); refresh()
+        return true
+    }
+
+    private fun enter() {
+        if (capturing) { useOwn(); return }
+        if (kana.isNotEmpty()) { commitKana(); refresh(); return }
+        val i = info; val ic = currentInputConnection ?: return
+        finishWord(false, "\n"); prev = null
+        val action = (i?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+        when {
+            raw -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            i?.actionLabel != null -> ic.performEditorAction(i.actionId)
+            i != null && i.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED -> ic.performEditorAction(action)
+            i != null && i.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0 -> ic.commitText("\n", 1)
+            else -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+        }
+        autoShift(); refresh()
+    }
+
+    /** Tab takes the dim text. With nothing on offer it is an ordinary tab. */
+    private fun tabKey() {
+        if (capturing) { useOwn(); return }
+        if (kana.isNotEmpty()) { pick(0); return }
+        val o = offer
+        if (taps.isNotEmpty() && !raw) { (if (asTyped) o?.rest ?: o?.fix else o?.fix ?: o?.rest)?.let { choose(it); return } }
+        else if (!raw && !plain && !careful && !japanese) nexts().firstOrNull()?.let { choose(it); return }
+        finishWord(false, "\t")
+        if (raw || isTerminal) key(KeyEvent.KEYCODE_TAB) else currentInputConnection?.commitText("\t", 1)
+        refresh()
+    }
+    /** Puts in a suggested word and a space. */
+    private fun choose(w: String) {
+        val ic = currentInputConnection ?: return
+        if (taps.isEmpty()) { val b = ic.getTextBeforeCursor(1, 0)?.lastOrNull(); prev = before(ic.getTextBeforeCursor(80, 0)?.toString() ?: ""); if (b != null && !b.isWhitespace() && b !in "([{\"") ic.commitText(" ", 1) }
+        ic.commitText("$w ", 1)
+        remember(w, true)
+        taps.clear(); offer = null; undo = null; prev = w.substringAfterLast(' '); asTyped = false
+        autoShift(); refresh()
+    }
+
+    private fun del() {
+        if (capturing) { if (own.isNotEmpty()) own.setLength(own.length - Character.charCount(own.codePointBefore(own.length))); refresh(); return }
+        val ic = currentInputConnection ?: return
+        undo?.let { (typed, fix, then) ->
+            undo = null
+            if (ic.getTextBeforeCursor(fix.length + then.length, 0)?.toString() == fix + then) {
+                ic.beginBatchEdit(); ic.deleteSurroundingText(fix.length + then.length, 0); ic.setComposingText(typed, 1); ic.endBatchEdit()
+                typed.forEach { taps += Tap(it) }; asTyped = true
+                prev = null; remember(typed, true, 2); refresh(); return
+            }
+        }
+        if (taps.isNotEmpty()) {
+            taps.removeAt(taps.size - 1)
+            if (taps.isEmpty()) { ic.commitText("", 1); asTyped = false; autoShift() } else ic.setComposingText(word(), 1)
+            refresh(); return
+        }
+        if (kana.isNotEmpty()) {
+            if (pick >= 0) pick = -1 else kana.setLength(kana.length - 1)
+            lastKey = ' '; newKana(); return
+        }
+        if (raw) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); return }
+        if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1)
+        else {
+            val b = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+            if (b.isEmpty()) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            else { val it = BreakIterator.getCharacterInstance(); it.setText(b); it.last(); ic.deleteSurroundingText(b.length - it.previous(), 0) }
+        }
+        prev = null; autoShift(); refresh()
+    }
+    override fun deleteWords(n: Int) {
+        if (capturing) { repeat(n) { own.setLength(own.trimEnd().dropLastWhile { it != ' ' }.length) }; refresh(); return }
+        val ic = currentInputConnection ?: return
+        undo = null
+        repeat(n) {
+            if (kana.isNotEmpty()) { ic.commitText("", 1); reset() }
+            else if (taps.isNotEmpty()) { ic.commitText("", 1); taps.clear(); offer = null; asTyped = false }
+            else if (raw) sendCtrl('w')
+            else { val b = ic.getTextBeforeCursor(200, 0)?.toString().orEmpty(); val space = b.trimEnd(); val it = BreakIterator.getWordInstance(); it.setText(space); it.last(); val cut = it.previous().let { c -> if (c < 0) 0 else c }; ic.deleteSurroundingText(b.length - cut, 0) }
+        }
+        prev = null; autoShift(); refresh()
+    }
+    override fun cursor(steps: Int) {
+        if (capturing) return
+        val ic = currentInputConnection ?: return
+        if (kana.isNotEmpty()) commitKana()
+        if (taps.isNotEmpty()) { ic.finishComposingText(); taps.clear(); offer = null }
+        val at = if (raw || isTerminal) null else ic.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.text != null && it.selectionEnd in 0..it.text.length }
+        if (at != null) {
+            var i = at.selectionEnd; val t = at.text
+            repeat(kotlin.math.abs(steps)) { i = if (steps < 0) (if (i > 0) Character.offsetByCodePoints(t, i, -1) else 0) else if (i < t.length) Character.offsetByCodePoints(t, i, 1) else i }
+            ic.setSelection(at.startOffset + i, at.startOffset + i)
+        } else repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
+        prev = null; undo = null; refresh()
+    }
+    private fun key(code: Int) { if (capturing) return; currentInputConnection?.finishComposingText(); reset(); sendDownUpKeyEvents(code); refresh() }
+    private fun sendCtrl(c: Char) {
+        ctrl = false
+        val ic = currentInputConnection ?: return
+        ic.finishComposingText(); reset()
+        val code = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(charArrayOf(c.lowercaseChar()))?.firstOrNull()?.keyCode ?: return
+        val t = SystemClock.uptimeMillis(); val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) ic.sendKeyEvent(KeyEvent(t, t, a, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
+        refresh()
+    }
+
+    private fun autoShift() {
+        if (shift == 2) return
+        val i = info; val ic = currentInputConnection
+        shift = if (i == null || ic == null || plain || careful || japanese || capturing || taps.isNotEmpty() || i.inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) 0
+            else if (ic.getCursorCapsMode(i.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0) 1 else 0
+    }
+
+    // Japanese.
+
+    override fun kana(key: Char, way: Int, flick: String) {
+        if (key !in Kana.flick) { val s = if (way == Face.TAP) key else flick.getOrNull(way - 1) ?: return; numberKey(s); return }
+        val now = SystemClock.uptimeMillis()
+        if (capturing) { own.append(if (way == Face.TAP) key else flick[way - 1]); refresh(); return }
+        if (pick >= 0) commitKana()
+        if (way == Face.TAP && key == lastKey && now - lastTime < 900 && kana.isNotEmpty()) kana.setCharAt(kana.length - 1, Kana.again(key, kana.last()))
+        else kana.append(if (way == Face.TAP) key else flick.getOrNull(way - 1) ?: key)
+        lastKey = if (way == Face.TAP) key else ' '; lastTime = now
+        newKana()
+    }
+    /** Numbers typed in Japanese are offered in both widths; anywhere else they go straight in. */
+    private fun numberKey(c: Char) {
+        if (capturing) { own.append(c); refresh(); return }
+        if (japanese && !plain && (c.isDigit() || kana.isNotEmpty())) { if (pick >= 0) commitKana(); kana.append(c); lastKey = ' '; newKana() }
+        else { currentInputConnection?.commitText(c.toString(), 1); refresh() }
+    }
+    private fun turn() {
+        if (capturing) { if (own.isNotEmpty()) own.setCharAt(own.length - 1, Kana.turn(own.last())); refresh(); return }
+        if (kana.isEmpty()) return
+        pick = -1; kana.setCharAt(kana.length - 1, Kana.turn(kana.last())); lastKey = ' '; newKana()
+    }
+    private fun newKana() { pick = -1; cands = Kana.candidates(kana.toString(), engine); if (kana.isEmpty()) full = false; showKana(); refresh() }
+    private fun showKana() {
+        if (raw) return
+        val c = cands.getOrNull(pick)
+        currentInputConnection?.setComposingText(if (c == null) kana else c.text + kana.substring(c.used.coerceAtMost(kana.length)), 1)
+    }
+    /** Puts in the chosen candidate, or the kana as typed. If it covers only the start of the kana, the rest stays to be converted. */
+    private fun commitKana(which: Int = pick) {
+        val c = cands.getOrNull(which); val ic = currentInputConnection
+        ic?.commitText(c?.text ?: kana.toString(), 1)
+        if (c != null && !secret) engine?.chosen(c)
+        val rest = if (c != null) kana.substring(c.used.coerceAtMost(kana.length)) else ""
+        kana.clear(); kana.append(rest); pick = -1; lastKey = ' '
+        cands = Kana.candidates(rest, engine); full = full && rest.isNotEmpty()
+        if (rest.isNotEmpty()) showKana()
+    }
+
+    override fun otherLanguage() {
+        if (kana.isNotEmpty()) commitKana()
+        currentInputConnection?.finishComposingText(); taps.clear(); offer = null
+        japanese = !japanese; symbols = false; shift = 0
+        if (app.isNotEmpty() && !secret) store.japanese(app, japanese)
+        autoShift(); refresh()
+    }
+
+    // The tools.
+
+    override fun tab(i: Int) {
+        val t = Tab.entries[i]
+        if (kana.isNotEmpty()) commitKana()
+        currentInputConnection?.finishComposingText(); taps.clear(); offer = null
+        if (t != tab) { own.clear(); finding = false; symbols = false }
+        else if (t == Tab.EMOJI) { finding = false; own.clear() }
+        tab = t; full = false; shift = 0
+        if (t == Tab.TYPE) autoShift()
+        refresh()
+    }
+    private fun answer(): String? = when (tab) { Tab.UNITS -> Commands.units(own.toString()); Tab.CMD -> lastRun.let { (q, a) -> if (q == own.toString()) a else Commands.run(own.toString()).also { lastRun = own.toString() to it } }; else -> null }
+    private var lastRun: Pair<String, String?> = "" to null
+    private fun useOwn() {
+        when (tab) {
+            Tab.UNITS, Tab.CMD -> { val a = answer() ?: return; currentInputConnection?.commitText(a, 1); own.clear() }
+            Tab.NOTE -> { if (own.isNotBlank()) saveNote(own.toString().trim()); return }
+            Tab.EMOJI -> { emoji?.find(own.toString())?.firstOrNull()?.let(::putEmoji); own.clear(); finding = false }
+            else -> {}
+        }
+        refresh()
+    }
+    private fun saveNote(s: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s).setComponent(ComponentName("local.clilauncher", "local.clilauncher.ShareNote")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { startActivity(i) }.isSuccess) { own.clear(); tab = Tab.TYPE; refresh() } else Toast.makeText(this, "CLI Launcher isn't installed", Toast.LENGTH_SHORT).show()
+    }
+    private fun putEmoji(e: String) { currentInputConnection?.commitText(e, 1); if (e.length < 12 && e !in Emoji.KAOMOJI && !secret) store.emoji = listOf(e) + (store.emoji - e) }
+    private var faces = false
+
+    override fun pick(i: Int) {
+        when {
+            i == Bit.MORE -> { full = !full; refresh() }
+            i == Bit.RESULT -> useOwn()
+            i == Bit.FIND -> { finding = true; refresh() }
+            finding -> { emoji?.find(own.toString())?.getOrNull(i)?.let { putEmoji(it) } }
+            tab != Tab.TYPE -> {}
+            kana.isNotEmpty() -> if (i >= 0) { commitKana(i); refresh() }
+            i == Bit.TYPED -> { val w = word(); currentInputConnection?.commitText("$w ", 1); remember(w, true, 2); taps.clear(); offer = null; asTyped = false; prev = w; autoShift(); refresh() }
+            i == Bit.FIX -> offer?.fix?.let(::choose)
+            i == Bit.REST -> offer?.rest?.let(::choose)
+            i >= 0 -> (if (taps.isEmpty()) nexts().getOrNull(i) else offer?.others?.getOrNull(i))?.let(::choose)
+        }
+    }
+    private fun nexts(): List<String> {
+        val ic = currentInputConnection ?: return emptyList()
+        val b = ic.getTextBeforeCursor(80, 0)?.toString() ?: ""
+        val last = b.trimEnd().lastOrNull()
+        val start = last == null || last in ".!?" || b.trimEnd(' ').endsWith('\n')
+        return english?.next(if (start) null else before("$b "))?.map { w -> if (shift > 0 || start) w.replaceFirstChar { it.uppercase() } else w } ?: emptyList()
+    }
+
+    /** Draws everything from the state above. */
+    private fun refresh() {
+        if (!::face.isInitialized) return
+        if (seen != store.version) { english?.let { it.learned(store.words, store.pairs); seen = store.version } }
+        val f = face
+        f.shift = shift; f.ctrl = ctrl; f.tab = tab.ordinal
+        f.tabs = Tab.entries.map { if (it == Tab.TYPE) (if (japanese) "ja" else "en") else it.label }
+        val left = ArrayList<Bit>(); val right = ArrayList<Bit>()
+        f.sign = tab.sign; f.caret = tab == Tab.TYPE || capturing
+        when {
+            tab == Tab.CLIP -> left += Bit("tap to paste, hold to delete", Ink.DIM)
+            tab == Tab.TEXT -> left += Bit("your shortcuts", Ink.DIM)
+            tab == Tab.EMOJI && !finding -> left += Bit("tap here to search", Ink.DIM, Bit.FIND)
+            capturing -> {
+                left += Bit(own.toString().takeLast(24), Ink.LIGHT, Bit.TYPED)
+                if (tab == Tab.EMOJI) emoji?.find(own.toString())?.take(12)?.forEachIndexed { i, e -> right += Bit(e, Ink.GREEN, i) }
+                else if (tab == Tab.NOTE) { if (own.isNotBlank()) right += Bit("[ save ]", Ink.WARN, Bit.RESULT) }
+                else answer()?.let { right += Bit("[ ${if (it.length > 18) it.take(17) + "…" else it} ]", Ink.WARN, Bit.RESULT) }
+            }
+            kana.isNotEmpty() -> {
+                left += Bit(kana.toString().let { if (it.length > 7) "…" + it.takeLast(6) else it }, Ink.LIGHT, Bit.TYPED)
+                cands.forEachIndexed { i, c -> if (i < 12) right += Bit(c.text, if (i == pick || pick < 0 && i == 0) Ink.LIGHT else Ink.GREEN, i, ruby(c)) }
+                right += Bit(if (full) "▲" else "▼", Ink.GREEN, Bit.MORE)
+            }
+            taps.isNotEmpty() && !plain -> {
+                val typed = word(); val o = work(); offer = o
+                left += Bit(typed, Ink.LIGHT, Bit.TYPED)
+                if (o != null) {
+                    val fix = if (asTyped) null else o.fix
+                    if (fix != null) { left += Bit(" → ", Ink.DIM); left += Bit(fix, Ink.GREEN, Bit.FIX) } else if (o.rest != null) left += Bit(o.rest.substring(typed.length.coerceAtMost(o.rest.length)), Ink.DIM, Bit.REST)
+                    o.others.forEachIndexed { i, w -> right += Bit(w, Ink.DIM, i) }
+                }
+            }
+            !plain && !careful && !japanese -> nexts().take(4).forEachIndexed { i, w -> right += Bit(w, Ink.DIM, i) }
+        }
+        f.left = left; f.right = right
+        val terminal = isTerminal && !capturing
+        f.show(when {
+            numbers && !capturing && !symbols -> Layout.pad
+            japanese && tab == Tab.TYPE -> if (symbols) Layout.pad else Layout.kana
+            symbols -> if (terminal) Layout.symTerm else Layout.sym
+            else -> if (terminal) Layout.abcTerm else Layout.abc
+        })
+        panel()
+    }
+    private fun ruby(c: Cand) = if (c.text.any { it in '\u4e00'..'\u9fff' || it == '々' }) c.reading else ""
+
+    private fun panel() {
+        val bottom = listOf("abc", "del", "enter")
+        val press = { b: String -> when (b) { "del" -> del(); "enter" -> enter(); "abc" -> tab(0); "find" -> { finding = true; refresh() }; "(^_^)", "emoji" -> { faces = !faces; refresh() }
+            "clear all" -> { store.clips = emptyList(); refresh() }; "edit" -> startActivity(Intent(this, Settings::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); else -> {} } }
+        val was = cells.visibility == View.VISIBLE
+        when {
+            full && kana.isNotEmpty() -> cells.show(cands.map { Cells.Item(it.text, ruby(it)) }, 0) { i -> commitKana(i); refresh() }
+            tab == Tab.CLIP -> { val l = store.clips; cells.show(l.map { Cells.Item(it) }, 1, listOf("clear all") + bottom, was, press, { i -> store.clips = store.clips - l[i]; refresh() }) { i -> currentInputConnection?.commitText(l[i], 1) } }
+            tab == Tab.TEXT -> { val l = store.shortcuts.entries.toList(); cells.show(l.map { Cells.Item(it.value, it.key) }, 1, listOf("edit") + bottom, was, press) { i -> currentInputConnection?.commitText(l[i].value, 1) } }
+            tab == Tab.EMOJI && !finding -> {
+                if (faces) cells.show(Emoji.KAOMOJI.map { Cells.Item(it) }, 3, listOf("emoji", "find") + bottom, was && shownFaces, press) { i -> putEmoji(Emoji.KAOMOJI[i]) }
+                else { val l = shownEmoji(was && !shownFaces); cells.show(l.map { Cells.Item(it) }, 8, listOf("(^_^)", "find") + bottom, was && !shownFaces, press) { i -> putEmoji(l[i]) } }
+                shownFaces = faces
+            }
+            else -> { cells.visibility = View.GONE; face.covered = false; return }
+        }
+        cells.visibility = View.VISIBLE; face.covered = true
+    }
+    private var shownFaces = false
+    private var emojiList = listOf<String>()
+    private fun shownEmoji(keep: Boolean): List<String> { if (!keep || emojiList.isEmpty()) emojiList = store.emoji.take(24).let { r -> r + (emoji?.list ?: emptyList()) }; return emojiList }
+
+    // Password managers. They draw the suggestions themselves, and the keyboard never sees what is in them.
+
+    override fun onCreateInlineSuggestionsRequest(extras: Bundle): InlineSuggestionsRequest {
+        val d = resources.displayMetrics.density
+        val blank = Icon.createWithResource(this, R.drawable.chip)
+        val style = InlineSuggestionUi.newStyleBuilder()
+            .setSingleIconChipStyle(ViewStyle.Builder().setBackground(blank).setPadding(0, 0, 0, 0).build())
+            .setChipStyle(ViewStyle.Builder().setBackground(blank).setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0).build())
+            .setStartIconStyle(ImageViewStyle.Builder().setLayoutMargin(0, 0, 0, 0).build())
+            .setTitleStyle(TextViewStyle.Builder().setTextColor(Ink.GREEN).setTextSize(14f).setTypeface("monospace", 0).setLayoutMargin((6 * d).toInt(), 0, (4 * d).toInt(), 0).build())
+            .setSubtitleStyle(TextViewStyle.Builder().setTextColor(Ink.DIM).setTextSize(12f).setTypeface("monospace", 0).setLayoutMargin(0, 0, (4 * d).toInt(), 0).build())
+            .setEndIconStyle(ImageViewStyle.Builder().setLayoutMargin(0, 0, 0, 0).build()).build()
+        val spec = InlinePresentationSpec.Builder(Size((60 * d).toInt(), (32 * d).toInt()), Size((280 * d).toInt(), (40 * d).toInt())).setStyle(UiVersions.newStylesBuilder().addStyle(style).build()).build()
+        return InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(6).build()
+    }
+    override fun onInlineSuggestionsResponse(r: InlineSuggestionsResponse): Boolean {
+        clearFill()
+        if (r.inlineSuggestions.isEmpty()) return true
+        val turn = ++fillTurn; val d = resources.displayMetrics.density
+        r.inlineSuggestions.forEachIndexed { i, s ->
+            s.inflate(this, Size(ViewGroup.LayoutParams.WRAP_CONTENT, (38 * d).toInt()), mainExecutor) { v ->
+                if (v == null || turn != fillTurn || !::fill.isInitialized) return@inflate
+                fillRow.addView(v, i.coerceAtMost(fillRow.childCount), LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * d).toInt() })
+                fill.visibility = View.VISIBLE
+            }
+        }
+        return true
+    }
+    private var fillTurn = 0
+    private fun clearFill() { fillTurn++; if (::fill.isInitialized) { fillRow.removeAllViews(); fill.visibility = View.GONE } }
+
+    companion object {
+        val TERMINALS = setOf("com.termux", "org.connectbot", "com.sonelli.juicessh", "com.server.auditor.ssh.client", "org.connectbot.debug", "jackpal.androidterm", "yarolegovich.materialterminal", "com.offsec.nhterm", "com.android.virtualization.terminal")
+        val CODE = setOf("local.clilauncher", "com.foxdebug.acode", "com.foxdebug.acodefree", "io.spck", "com.rhmsoft.edit", "com.aor.droidedit", "com.termux.styling", "io.github.rosemoe.sora.app", "com.itsaky.androidide")
+        @Volatile var english: English? = null
+        @Volatile var emoji: Emoji? = null
+        @Volatile var engine: Engine? = null
+        @Synchronized fun ready(c: android.content.Context) {
+            if (english == null) english = English(c.assets.open("en.txt"), c.assets.open("en2.txt"))
+            if (emoji == null) emoji = android.graphics.Paint().let { p -> Emoji(c.assets.open("emoji.txt"), p::hasGlyph) }
+        }
+    }
+}

@@ -1,0 +1,109 @@
+package local.clikeyboard
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.text.InputType
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.widget.EditText
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/** Types on the real keyboard into a real text box, at the Flip 7's size. Pictures go to app/build/shots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w411dp-h960dp-420dpi")
+class TypingTest {
+    class Board : Keyboard() {
+        var line: InputConnection? = null
+        override fun getCurrentInputConnection(): InputConnection? = line
+    }
+    private lateinit var board: Board
+    private lateinit var box: EditText
+    private lateinit var view: View
+    private lateinit var face: Face
+    private lateinit var info: EditorInfo
+    private val app get() = RuntimeEnvironment.getApplication()
+
+    @Before fun start() {
+        Store.reset(); Keyboard.ready(app)
+        Keyboard.english!!.learned(emptyMap(), emptyMap())
+        board = Robolectric.buildService(Board::class.java).create().get()
+        view = board.onCreateInputView()
+        face = find(view)!!
+        Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(view, android.view.ViewGroup.LayoutParams(-1, -2))
+        open(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+    }
+    private inline fun <reified T : View> find(v: View): T? { val q = ArrayDeque(listOf(v)); while (q.isNotEmpty()) { val x = q.removeFirst(); if (x is T) return x; if (x is ViewGroup) for (i in 0 until x.childCount) q += x.getChildAt(i) }; return null }
+    private fun open(type: Int, name: String = "app.one", options: Int = 0) {
+        box = object : EditText(app) { override fun onSelectionChanged(s: Int, e: Int) { super.onSelectionChanged(s, e) } }
+        box.inputType = if (type == InputType.TYPE_NULL) InputType.TYPE_CLASS_TEXT else type
+        info = EditorInfo(); board.line = box.onCreateInputConnection(info)!!
+        info.packageName = name; info.inputType = type; info.imeOptions = options
+        board.onStartInputView(info, false); lay()
+    }
+    private fun lay() { view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); view.layout(0, 0, 1080, view.measuredHeight) }
+    private var clock = 1000L
+    private fun send(a: Int, x: Float, y: Float) { val e = MotionEvent.obtain(clock, clock, a, x, y, 0); face.onTouchEvent(e); e.recycle() }
+    private fun touch(x: Float, y: Float, dx: Float = 0f, dy: Float = 0f, hold: Long = 0) {
+        send(MotionEvent.ACTION_DOWN, x, y); if (hold > 0) pass(hold)
+        if (dx != 0f || dy != 0f) for (i in 1..4) send(MotionEvent.ACTION_MOVE, x + dx * i / 4, y + dy * i / 4)
+        send(MotionEvent.ACTION_UP, x + dx, y + dy); pass(5); lay()
+    }
+    private fun pass(ms: Long) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) }
+    private fun key(label: String, dx: Float = 0f, dy: Float = 0f, hold: Long = 0) { val k = face.layout.keys.first { it.label == label }; touch(k.x + k.w / 2, 108 + (k.row + .5f) * 135, dx, dy, hold) }
+    private fun type(s: String) = s.forEach { if (it == ' ') key("space") else key(it.toString()) }
+    private fun tab(i: Int) = touch((i + .5f) * 1080 / 7, view.measuredHeight - 40f)
+    private val text get() = box.text.toString()
+    private fun shot(name: String) { val b = Bitmap.createBitmap(1080, view.measuredHeight, Bitmap.Config.ARGB_8888); view.draw(Canvas(b)); File("build/shots").mkdirs(); File("build/shots/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+
+    @Test fun fixesOnSpaceAndCapitalises() { type("helko wprld "); assertEquals("Hello world ", text) }
+    @Test fun backspacePutsMyWordBack() { type("so wprld "); key("del"); assertEquals("So wprld", text); type(" "); assertEquals("So wprld ", text); type("wprld "); assertEquals("So wprld wprld ", text) }
+    @Test fun showsAndTakesTheDimText() { type("keybo"); shot("1-english"); key("tab"); assertEquals("Keyboard ", text) }
+    @Test fun nextWord() { type("thank "); val b = text; key("tab"); assertEquals(b + "you ", text) }
+    @Test fun missedSpace() { type("one ofthe "); assertEquals("One of the ", text) }
+    @Test fun swipeDownForSymbols() { type("a "); key("q", dy = 90f); key("d", dy = 90f); key("m", dy = 90f); assertEquals("A 1$!", text) }
+    @Test fun holdForAccents() { type("caf"); val k = face.layout.keys.first { it.label == "e" }; touch(k.x + 54, 108 + 60f, dx = 104f, hold = 400); type(" "); assertEquals("Café ", text) }
+    @Test fun slidesTheCursorAndDeletesWords() {
+        type("one two three "); key("space", dx = -34f * 6, hold = 400); type("x"); assertEquals("One two xthree ".length, text.length); assertTrue(text, text.contains("x") && !text.endsWith("x"))
+        box.setText("one two three "); box.setSelection(14); key("del", dx = -170f); assertTrue(text, text.trim() == "one two" || text.trim() == "one")
+    }
+    @Test fun terminalGetsPlainKeys() { open(InputType.TYPE_NULL, "com.termux"); assertEquals(5, face.layout.rows); shot("2-terminal"); type("sl teh"); assertEquals("sl teh", text) }
+    @Test fun codeAppsAreLeftAlone() { open(InputType.TYPE_CLASS_TEXT, "local.clilauncher"); type("teh "); assertEquals("teh ", text) }
+    @Test fun passwordsAreNeverLearned() {
+        open(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD); type("zqxv zqxv "); open(InputType.TYPE_CLASS_TEXT, options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); type("zqxv zqxv ")
+        assertTrue(Store.of(app).words.isEmpty() && Store.of(app).pairs.isEmpty())
+    }
+    @Test fun learnsNewWords() { type("so plulse "); key("del"); type(" "); assertTrue(Store.of(app).words.toString(), Store.of(app).words.keys.any { it.equals("plulse", true) }) }
+    @Test fun flickAndConvertWidths() {
+        type("a "); box.setText(""); key("space", dx = 200f)
+        key("な"); key("は", dx = -90f); key("か", dy = 90f); key("小゛゜"); shot("3-japanese")
+        assertEquals("なひご", text); key("space"); key("space"); assertEquals("ナヒゴ", text); key("enter"); assertEquals("ナヒゴ", text)
+    }
+    @Test fun repeatedTapsChangeKana() { key("space", dx = 200f); key("か"); key("か"); key("か"); assertEquals("く", text); key("→"); key("か"); assertEquals("くか", text) }
+    @Test fun datesInJapanese() { key("space", dx = 200f); key("か", dx = -90f); key("や", dy = 90f); key("小゛゜"); key("あ", dy = -90f); touch(1040f, 50f); shot("4-candidates"); assertEquals("きょう", text) }
+    @Test fun remembersTheLanguageOfEachApp() { key("space", dx = 200f); open(InputType.TYPE_CLASS_TEXT, "app.two"); assertTrue(face.layout === Layout.abc); open(InputType.TYPE_CLASS_TEXT, "app.one"); assertTrue(face.layout === Layout.kana) }
+    @Test fun unitsAndCommands() {
+        tab(3); key("q", dy = 90f); key("w", dy = 90f); type(" ft m"); shot("5-units"); key("enter"); assertEquals("3.6576 m", text)
+        tab(6); type("upper abc"); key("enter"); assertEquals("3.6576 mABC", text)
+    }
+    @Test fun shortcuts() { Store.of(app).shortcuts = mapOf(";addr" to "1 Test St"); type("a "); key("n", dy = 90f); type("addr "); assertEquals("A 1 Test St ", text) }
+    @Test fun emojiPanel() { tab(4); shot("6-emoji"); touch(300f, 50f); type("cat"); shot("7-emoji-find"); touch(1000f, 50f); assertTrue(text, text.isNotEmpty()) }
+    @Test fun clipPanel() { Store.of(app).clips = listOf("first", "second\nline"); tab(1); shot("8-clip") }
+    @Test fun backupComesBack() { val s = Store.of(app); s.learn("hey", "plulse", true, 3); s.shortcuts = mapOf(";a" to "b"); val b = s.backup(); s.forgetAll(); s.shortcuts = emptyMap(); assertTrue(s.restore(b)); assertEquals(3, s.words["plulse"]); assertEquals("b", s.shortcuts[";a"]); assertTrue(!s.restore("{}")) }
+}

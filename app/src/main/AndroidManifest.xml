@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No permissions at all: above all, no internet. -->
+    <queries>
+        <package android:name="local.clilauncher" />
+    </queries>
+    <application android:label="CLI Keyboard" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_backup"
+        android:theme="@style/Cli" android:supportsRtl="false">
+        <service android:name=".Keyboard" android:exported="true" android:label="CLI Keyboard" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
+        <activity android:name=".Settings" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

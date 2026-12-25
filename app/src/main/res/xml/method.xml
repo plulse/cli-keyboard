@@ -1,0 +1,4 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="local.clikeyboard.Settings" android:supportsInlineSuggestions="true" android:supportsSwitchingToNextInputMethod="true">
+    <subtype android:label="English and Japanese" android:languageTag="en-AU" android:imeSubtypeMode="keyboard" android:isAsciiCapable="true" />
+</input-method>

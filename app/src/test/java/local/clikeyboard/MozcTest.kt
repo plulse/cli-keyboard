@@ -4,7 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The messages to and from Mozc. The engine itself is tested on a virtual phone, by tools/phone_test.sh. */
+/** The messages to and from Mozc. The engine itself is tested by EngineTest, and on a virtual phone. */
 class MozcTest {
     private val asked = ArrayList<ByteArray>()
     private fun word(id: Int, key: String, value: String) = Msg().put(1, id).put(2, 0).put(3, key).put(4, value)

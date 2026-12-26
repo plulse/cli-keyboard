@@ -94,7 +94,7 @@ def tabs():
 
 def passwords():
     """a password manager's suggestion can be seen and tapped"""
-    sh(f'am start -n {HELPER}/.Login'); _, x, y = see('user box'); sh('logcat -c'); tap(x, y); shown(); time.sleep(3); shot('passwords')
+    sh(f'am start -n {HELPER}/.Login'); _, x, y = see('user box'); tap(x, y); shown(); time.sleep(3); shot('passwords')
     asked = sh('logcat -d -s KeyboardTest', ok=False); assert 'the keyboard asked' in asked, f'the password manager says: {asked}'
     tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
 
@@ -108,7 +108,10 @@ def main(apk, helper):
             if f.__doc__ is None: break
     crash = sh(f'logcat -b crash -d | grep -A12 {APP}', ok=False)
     if crash: failed.append('no crashes'); print(crash[:4000])
-    if failed: print(sh('logcat -d -t 6000 | grep -iE "KeyboardTest|CLIKeyboard|InlineSugg|Autofill" | tail -40', ok=False)); sys.exit(f'{len(failed)} did not work.')
+    if failed:
+        print('--- crashes'); print(sh('logcat -b crash -d | tail -120', ok=False)[-12000:])
+        print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|has died|Exit zygote|Zygote *:|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
+        sys.exit(f'{len(failed)} did not work.')
     print('All of it works. Pictures:', *(f'{f.name} {f.stat().st_size // 1024} KB' for f in sorted(SHOTS.glob('*.png'))))
 
 if __name__ == '__main__': main(*sys.argv[1:3])

@@ -104,6 +104,11 @@ open class Keyboard : InputMethodService(), Hands {
         fillRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         fill = HorizontalScrollView(this).apply { setBackgroundColor(Color.BLACK); isHorizontalScrollBarEnabled = false; addView(fillRow, ViewGroup.LayoutParams(-2, -1)); visibility = View.GONE }
         val box = object : FrameLayout(this) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, h)
+                // The suggestions are centred in their strip, so it has to know it is only as tall as the top line.
+                fill.measure(View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(face.promptTall, View.MeasureSpec.EXACTLY))
+            }
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
                 fill.layout(0, 0, r - l, face.promptTall)
@@ -560,6 +565,8 @@ open class Keyboard : InputMethodService(), Hands {
     override fun onCreateInlineSuggestionsRequest(extras: Bundle): InlineSuggestionsRequest {
         val d = resources.displayMetrics.density
         val blank = Icon.createWithResource(this, R.drawable.chip)
+        // It has to fit in the top line, however large the person has made everything on the phone.
+        chipTall = minOf((38 * d).toInt(), (if (::face.isInitialized) face.promptTall else Face.PROMPT.toInt()) - 8)
         val style = InlineSuggestionUi.newStyleBuilder()
             .setSingleIconChipStyle(ViewStyle.Builder().setBackground(blank).setPadding(0, 0, 0, 0).build())
             .setChipStyle(ViewStyle.Builder().setBackground(blank).setPadding((12 * d).toInt(), 0, (12 * d).toInt(), 0).build())
@@ -567,7 +574,7 @@ open class Keyboard : InputMethodService(), Hands {
             .setTitleStyle(TextViewStyle.Builder().setTextColor(Ink.GREEN).setTextSize(14f).setTypeface("monospace", 0).setLayoutMargin((6 * d).toInt(), 0, (4 * d).toInt(), 0).build())
             .setSubtitleStyle(TextViewStyle.Builder().setTextColor(Ink.DIM).setTextSize(12f).setTypeface("monospace", 0).setLayoutMargin(0, 0, (4 * d).toInt(), 0).build())
             .setEndIconStyle(ImageViewStyle.Builder().setLayoutMargin(0, 0, 0, 0).build()).build()
-        val spec = InlinePresentationSpec.Builder(Size((60 * d).toInt(), (32 * d).toInt()), Size((280 * d).toInt(), (40 * d).toInt())).setStyle(UiVersions.newStylesBuilder().addStyle(style).build()).build()
+        val spec = InlinePresentationSpec.Builder(Size((60 * d).toInt(), chipTall), Size((280 * d).toInt(), chipTall)).setStyle(UiVersions.newStylesBuilder().addStyle(style).build()).build()
         return InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(6).build()
     }
     override fun onInlineSuggestionsResponse(r: InlineSuggestionsResponse): Boolean {
@@ -575,7 +582,7 @@ open class Keyboard : InputMethodService(), Hands {
         if (r.inlineSuggestions.isEmpty()) return true
         val turn = ++fillTurn; val d = resources.displayMetrics.density
         r.inlineSuggestions.forEachIndexed { i, s ->
-            s.inflate(this, Size(ViewGroup.LayoutParams.WRAP_CONTENT, (38 * d).toInt()), mainExecutor) { v ->
+            s.inflate(this, Size(ViewGroup.LayoutParams.WRAP_CONTENT, chipTall), mainExecutor) { v ->
                 if (v == null || turn != fillTurn || !::fill.isInitialized) return@inflate
                 fillRow.addView(v, i.coerceAtMost(fillRow.childCount), LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * d).toInt() })
                 fill.visibility = View.VISIBLE
@@ -584,6 +591,8 @@ open class Keyboard : InputMethodService(), Hands {
         return true
     }
     private var fillTurn = 0
+    /** How tall the suggestions were asked to be. */
+    private var chipTall = 0
     private fun clearFill() { fillTurn++; if (::fill.isInitialized) { fillRow.removeAllViews(); fill.visibility = View.GONE } }
 
     companion object {

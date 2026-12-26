@@ -3,3 +3,7 @@ pluginManagement { repositories { google(); maven("https://maven-central.storage
 dependencyResolutionManagement { repositories { google(); maven("https://maven-central.storage-download.googleapis.com/maven2"); mavenCentral() } }
 rootProject.name = "cli-keyboard"
 include(":app")
+
+// Only for the test on a virtual phone: a login page and a pretend password manager.
+include(":helper")
+project(":helper").projectDir = file("phone/helper")

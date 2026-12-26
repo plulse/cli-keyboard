@@ -26,6 +26,8 @@ android {
         // Phones are arm64. Add -Pabi=x86_64 for a virtual phone on a PC.
         ndk { abiFilters += (findProperty("abi") as String?) ?: "arm64-v8a" }
     }
+    // The engine for a virtual phone is only used in tests, and is never in a release.
+    if (findProperty("abi") == "x86_64") sourceSets["main"].jniLibs.srcDir("../phone/lib")
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
             storeFile = rootProject.file(signing.getProperty("file"))

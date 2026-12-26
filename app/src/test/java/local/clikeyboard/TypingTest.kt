@@ -88,6 +88,14 @@ class TypingTest {
         send(MotionEvent.ACTION_DOWN, k.x + 100, y); send(MotionEvent.ACTION_MOVE, k.x + 250, y); shot("9-swiping"); assertTrue(face.layout === Layout.abc)
         send(MotionEvent.ACTION_UP, k.x + 250, y); assertTrue(face.layout === Layout.kana)
     }
+    @Test fun passwordSuggestionsFitTheTopLine() {
+        // What a password manager sends is a view of its own. This one stands in for it.
+        val chip = View(app).apply { minimumWidth = 300; minimumHeight = 100; setBackgroundColor(android.graphics.Color.WHITE) }
+        val strip = find<android.widget.HorizontalScrollView>(view)!!; val row = strip.getChildAt(0) as ViewGroup
+        row.addView(chip, 0, android.widget.LinearLayout.LayoutParams(300, 100)); strip.visibility = View.VISIBLE; lay()
+        val at = android.graphics.Rect(0, 0, chip.width, chip.height); (view as ViewGroup).offsetDescendantRectToMyCoords(chip, at); shot("10-passwords")
+        assertTrue("the suggestion is at $at, but the top line ends at ${face.promptTall}", at.top >= 0 && at.bottom <= face.promptTall && at.height() == 100)
+    }
     @Test fun nextWord() { type("thank "); val b = text; key("tab"); assertEquals(b + "you ", text) }
     @Test fun missedSpace() { type("one ofthe "); assertEquals("One of the ", text) }
     @Test fun swipeDownForSymbols() { type("a "); key("q", dy = 90f); key("d", dy = 90f); key("m", dy = 90f); assertEquals("A 1$!", text) }

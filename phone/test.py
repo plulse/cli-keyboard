@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Types on a virtual phone the way a person would:  python3 phone/test.py <keyboard apk> <helper apk>
+It covers what the other tests can't, because it needs a real Android: real touches, the Mozc engine and
+suggestions from a password manager. The helper app is a login page and a pretend password manager.
+Pictures go to phone/shots. Everything on the phone is made up."""
+import os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+APP, HELPER = 'local.clikeyboard', 'local.clikeyboard.helper'
+ADB = os.path.join(os.environ['ANDROID_HOME'], 'platform-tools', 'adb')
+SHOTS = Path(__file__).parent / 'shots'
+# Where things are, from the bottom up: Android's own buttons (48 dp), the tabs, a gap, four rows and the top line.
+STRIP = 126; TOP = 2520 - STRIP - 96 - 8 - 4 * 135; LINE = TOP - 54
+
+def adb(*a, ok=True):
+    r = subprocess.run([ADB, *a], capture_output=True, text=True, timeout=120)
+    if ok and r.returncode: raise AssertionError(f'{a}: {r.stdout}{r.stderr}')
+    return r.stdout
+def sh(c, ok=True): return adb('shell', c, ok=ok)
+
+def screen():
+    """Everything in the app on the screen, as (text, x, y). The keyboard draws itself, so it isn't in here."""
+    for _ in range(5):
+        x = adb('exec-out', 'uiautomator dump /dev/tty', ok=False)
+        if '</hierarchy>' in x: break
+        time.sleep(1)
+    else: return []
+    out = []
+    for n in ET.fromstring(x[x.index('<?xml'):x.index('</hierarchy>') + 12]).iter('node'):
+        a, b, c, d = map(int, re.findall(r'-?\d+', n.get('bounds')))
+        for t in {n.get('text'), n.get('hint')}:
+            if t: out.append((t, (a + c) // 2, (b + d) // 2))
+    return out
+def see(t, seconds=20):
+    end = time.time() + seconds
+    while True:
+        now = screen()
+        for n in now:
+            if t in n[0]: return n
+        if time.time() > end: raise AssertionError(f'"{t}" was not shown. On the screen: {[n[0] for n in now]}')
+        time.sleep(1)
+def tap(x, y): sh(f'input tap {x} {y}'); time.sleep(.3)
+def shot(name):
+    SHOTS.mkdir(exist_ok=True)
+    # From outside the phone, because its own screencap crashes on emulator 37.3.
+    adb('emu', 'screenrecord', 'screenshot', str((SHOTS / f'{name}.png').absolute()), ok=False)
+def shown():
+    end = time.time() + 30
+    while 'mInputShown=true' not in sh('dumpsys input_method', ok=False):
+        if time.time() > end: raise AssertionError('the keyboard did not come up')
+        time.sleep(1)
+    time.sleep(2)
+
+def row(n): return TOP + n * 135 + 67
+def letters(s):
+    for c in s:
+        if c == ' ': tap(480, row(3)); continue
+        n, r = next((i, r) for i, r in enumerate(['qwertyuiop', "asdfghjkl'", ' zxcvbnm']) if c in r)
+        tap(54 + 108 * r.index(c), row(n))
+def kana(column, line, dx=0, dy=0):
+    x, y = 108 + 216 * column, row(line)
+    sh(f'input swipe {x} {y} {x + dx} {y + dy} 120' if dx or dy else f'input tap {x} {y}'); time.sleep(.3)
+def language(): sh(f'input swipe 350 {row(3)} 620 {row(3)} 150'); time.sleep(1)
+
+def install(apk, helper):
+    """install it and choose it"""
+    for a in (apk, helper): adb('install', '-r', a)
+    sh('settings put system screen_off_timeout 600000; settings put secure immersive_mode_confirmations confirmed')
+    sh(f'ime enable {APP}/.Keyboard; ime set {APP}/.Keyboard; settings put secure autofill_service {HELPER}/.Fill')
+    assert APP in sh('settings get secure default_input_method'); assert HELPER in sh('settings get secure autofill_service')
+    sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on')
+
+def english():
+    """a typing mistake is fixed"""
+    _, x, y = see('try it here'); tap(x, y); shown(); letters('helko '); shot('english'); see('Hello ')
+
+def japanese():
+    """kana becomes kanji"""
+    # The engine unpacks its dictionary the first time.
+    time.sleep(10); language(); kana(2, 0, dx=-90); kana(2, 2, dy=90); kana(1, 3); kana(1, 0, dy=-90); shot('kana'); see('きょう')
+    tap(972, row(2)); see('今日'); shot('kanji'); tap(972, row(3)); see('Hello 今日'); shot('japanese')
+
+def tabs():
+    """the tabs can be tapped above Android's own buttons"""
+    y = 2520 - STRIP - 48
+    tap(1080 * 4.5 // 7, y); time.sleep(1); shot('emoji'); tap(140, row(0) + 60); time.sleep(1)
+    now = see('Hello 今日')[0]; assert now.strip() != 'Hello 今日', f'no emoji went in: {now}'
+    tap(77, y)
+
+def passwords():
+    """a password manager's suggestion can be seen and tapped"""
+    sh(f'am start -n {HELPER}/.Login'); _, x, y = see('user box'); sh('logcat -c'); tap(x, y); shown(); time.sleep(3); shot('passwords')
+    asked = sh('logcat -d -s KeyboardTest', ok=False); assert 'the keyboard asked' in asked, f'the password manager says: {asked}'
+    tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
+
+def main(apk, helper):
+    failed = []
+    for f in [lambda: install(apk, helper), english, japanese, tabs, passwords]:
+        name = f.__doc__ or install.__doc__; start = time.time()
+        try: f(); print(f'[x] {name}, {time.time() - start:.0f} s', flush=True)
+        except Exception as e:
+            failed.append(name); shot(f'failed-{len(failed)}'); print(f'[ ] {name}\n    {str(e)[:1500]}', flush=True)
+            if f.__doc__ is None: break
+    crash = sh(f'logcat -b crash -d | grep -A12 {APP}', ok=False)
+    if crash: failed.append('no crashes'); print(crash[:4000])
+    if failed: print(sh('logcat -d -t 6000 | grep -iE "KeyboardTest|CLIKeyboard|InlineSugg|Autofill" | tail -40', ok=False)); sys.exit(f'{len(failed)} did not work.')
+    print('All of it works. Pictures:', *(f'{f.name} {f.stat().st_size // 1024} KB' for f in sorted(SHOTS.glob('*.png'))))
+
+if __name__ == '__main__': main(*sys.argv[1:3])

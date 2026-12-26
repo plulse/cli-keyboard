@@ -1,0 +1,69 @@
+package local.clikeyboard.helper
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.app.assist.AssistStructure
+import android.content.Intent
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.service.autofill.AutofillService
+import android.service.autofill.Dataset
+import android.service.autofill.Field
+import android.service.autofill.FillCallback
+import android.service.autofill.FillRequest
+import android.service.autofill.FillResponse
+import android.service.autofill.InlinePresentation
+import android.service.autofill.Presentations
+import android.service.autofill.SaveCallback
+import android.service.autofill.SaveRequest
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.Log
+import android.view.View
+import android.view.autofill.AutofillId
+import android.view.autofill.AutofillValue
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RemoteViews
+import android.widget.TextView
+import androidx.autofill.inline.v1.InlineSuggestionUi
+
+/** A login page. It shows what is in its boxes, so the test can read it. Nothing here is real. */
+class Login : Activity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val got = TextView(this).apply { textSize = 18f }
+        fun box(name: String, fill: String, kind: Int) = EditText(this).apply { hint = name; setAutofillHints(fill); inputType = InputType.TYPE_CLASS_TEXT or kind; minHeight = 160 }
+        val user = box("user box", View.AUTOFILL_HINT_USERNAME, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val pass = box("pass box", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val watch = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) { got.text = "got: ${user.text} / ${pass.text}" }
+            override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
+        }
+        user.addTextChangedListener(watch); pass.addTextChangedListener(watch)
+        setContentView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 200, 40, 0); addView(got); addView(user); addView(pass) })
+    }
+}
+
+/** A pretend password manager with one made-up login. */
+class Fill : AutofillService() {
+    override fun onFillRequest(request: FillRequest, cancel: CancellationSignal, callback: FillCallback) {
+        val found = HashMap<String, AutofillId>()
+        fun look(n: AssistStructure.ViewNode) { n.autofillHints?.forEach { h -> n.autofillId?.let { found[h] = it } }; for (i in 0 until n.childCount) look(n.getChildAt(i)) }
+        val page = request.fillContexts.last().structure
+        for (i in 0 until page.windowNodeCount) look(page.getWindowNodeAt(i).rootViewNode)
+        val spec = request.inlineSuggestionsRequest?.inlinePresentationSpecs?.firstOrNull()
+        Log.i("KeyboardTest", "boxes ${found.keys}, the keyboard ${if (spec == null) "did not ask" else "asked"} for suggestions")
+        if (found.isEmpty()) { callback.onSuccess(null); return }
+        val tap = PendingIntent.getActivity(this, 0, Intent(this, Login::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val menu = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply { setTextViewText(android.R.id.text1, "in a menu") }
+        val look = Presentations.Builder().setMenuPresentation(menu)
+        if (spec != null) look.setInlinePresentation(InlinePresentation(InlineSuggestionUi.newContentBuilder(tap).setTitle("test-user").setSubtitle("made up").build().slice, spec, false))
+        val set = Dataset.Builder(look.build())
+        for ((hint, id) in found) set.setField(id, Field.Builder().setValue(AutofillValue.forText(if (hint == View.AUTOFILL_HINT_PASSWORD) "test-pass" else "test-user")).build())
+        callback.onSuccess(FillResponse.Builder().addDataset(set.build()).build())
+    }
+    override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) = callback.onSuccess()
+}

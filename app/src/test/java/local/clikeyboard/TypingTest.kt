@@ -124,6 +124,59 @@ class TypingTest {
         tab(3); key("q", dy = 90f); key("w", dy = 90f); type(" ft m"); shot("5-units"); key("enter"); assertEquals("3.6576 m", text)
         tab(6); type("upper abc"); key("enter"); assertEquals("3.6576 mABC", text)
     }
+    @Test fun steelAndBolts() {
+        tab(3); fun own(s: String) { board.tab(0); board.tab(3); s.forEach { board.symbol(it.toString()) }; lay() }
+        own("bolt m12"); shot("10-bolt"); own("weight 310ub40.4 6m x4"); shot("11-section")
+        own("310ub"); shot("12-hint"); key("enter"); assertEquals("a hint is not put in the text", "", text)
+        own("tap m12"); key("enter"); assertEquals("M12 x 1.75: 10.2 mm drill", text)
+        tab(6); type("help"); shot("13-help")
+    }
+    @Test fun tasksFromTheNoteTab() {
+        fun note(s: String): android.content.Intent { tab(5); s.forEach { board.symbol(it.toString()) }; lay(); if (s.startsWith("Task")) shot("14-task"); key("enter"); return shadowOf(app).nextStartedActivity }
+        note("buy milk").let { assertEquals("local.clilauncher.ShareNote", it.component!!.className); assertEquals("buy milk", it.getStringExtra("android.intent.extra.TEXT")) }
+        note("Task order plate fri 2pm").let { assertEquals("local.clilauncher.ShareTask", it.component!!.className); assertEquals("order plate fri 2pm", it.getStringExtra("android.intent.extra.TEXT")) }
+        for (s in listOf("Task order plate for the new job fri 2pm", "task 新しい鋼板を注文する 新しい鋼板を注文する", "新しい鋼板を注文する 新しい鋼板を注文する 新しい", "ordering some more plate for the job")) {
+            board.tab(5); s.forEach { board.symbol(it.toString()) }; shot("14-task"); touch(1000f, 50f); assertEquals("the button fits: $s", s.removePrefix("Task ").removePrefix("task "), shadowOf(app).nextStartedActivity?.getStringExtra("android.intent.extra.TEXT"))
+        }
+        note("tasks for today").let { assertEquals("local.clilauncher.ShareNote", it.component!!.className) }
+    }
+    private val clips get() = app.getSystemService(android.content.ClipboardManager::class.java)
+    private fun copied() = clips.primaryClip?.getItemAt(0)?.text?.toString()
+    private fun reads(vararg known: Pair<String, String>, run: () -> Unit) {
+        val was = Keyboard.engine
+        Keyboard.engine = object : Engine { override fun convert(reading: String) = emptyList<Cand>(); override fun reading(text: String) = known.toMap()[text]?.let(::listOf) }
+        try { run() } finally { Keyboard.engine = was }
+    }
+    private fun select(from: Int, to: Int) { val a = box.selectionStart; val b = box.selectionEnd; box.setSelection(from, to); board.onUpdateSelection(a, b, from, to, -1, -1); settle() }
+    /** The reading comes from another thread. */
+    private fun settle() { repeat(10) { pass(100); Thread.sleep(20) }; lay() }
+    private fun line() = (face.left + face.right).joinToString(" ") { it.text }
+
+    @Test fun readingOfSelectedKanji() = reads("今日" to "きょう", "工場でギターを弾く。" to "こうじょうでぎたーをひく。") {
+        box.setText("今日 工場でギターを弾く。"); select(0, 2); shot("15-furigana"); assertEquals("今日 [ きょう ]", line())
+        select(3, 13); shot("16-furigana-long"); assertEquals("工場でギ… [ こうじょうでギターをひく。 ]", line())
+        touch(900f, 50f); assertEquals("こうじょうでギターをひく。", copied()); assertEquals("reading copied", line()); settle(); assertEquals("reading copied", line())
+        select(0, 2); assertTrue(line().contains("きょう")); select(2, 2); assertTrue("it goes with the selection", !line().contains("きょう"))
+        assertEquals("the text is not changed", "今日 工場でギターを弾く。", text)
+    }
+    @Test fun readingOfCopiedKanji() = reads("今日" to "きょう") {
+        clips.setPrimaryClip(android.content.ClipData.newPlainText("", "今日")); settle(); assertEquals("今日 [ きょう ]", line())
+        open(InputType.TYPE_CLASS_TEXT, "app.two"); assertTrue("it stays for the next box", line().contains("きょう"))
+        type("a"); assertTrue("typing puts it away", !line().contains("きょう"))
+        clips.setPrimaryClip(android.content.ClipData.newPlainText("", "plain")); settle(); assertTrue(!line().contains("["))
+    }
+    @Test fun noReadingInPrivateBoxes() = reads("今日" to "きょう") {
+        open(InputType.TYPE_CLASS_TEXT, options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); box.setText("今日"); select(0, 2); assertTrue(line(), !line().contains("きょう"))
+    }
+    @Test fun readingInTheTextMenu() = reads("今日は良い天気です。" to "きょうはよいてんきです。") {
+        val a = Robolectric.buildActivity(Reader::class.java, android.content.Intent().putExtra("android.intent.extra.PROCESS_TEXT", "今日は良い天気です。")).setup().get(); settle()
+        val v = a.window.decorView; v.measure(View.MeasureSpec.makeMeasureSpec(990, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.AT_MOST)); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File("build/shots").mkdirs(); File("build/shots/17-reader.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val all = ArrayList<android.widget.TextView>(); fun look(x: View) { if (x is android.widget.TextView) all += x; if (x is ViewGroup) for (i in 0 until x.childCount) look(x.getChildAt(i)) }; look(v)
+        assertTrue(all.map { it.text.toString() }.toString(), all.any { it.text.toString() == "きょうはよいてんきです。" })
+        all.first { it.text.toString() == "[ copy ]" }.performClick(); assertEquals("きょうはよいてんきです。", copied()); assertTrue(a.isFinishing)
+    }
+
     @Test fun shortcuts() { Store.of(app).shortcuts = mapOf(";addr" to "1 Test St"); type("a "); key("n", dy = 90f); type("addr "); assertEquals("A 1 Test St ", text) }
     @Test fun emojiPanel() { tab(4); shot("6-emoji"); touch(300f, 50f); type("cat"); shot("7-emoji-find"); touch(1000f, 50f); assertTrue(text, text.isNotEmpty()) }
     @Test fun clipPanel() { Store.of(app).clips = listOf("first", "second\nline"); tab(1); shot("8-clip") }

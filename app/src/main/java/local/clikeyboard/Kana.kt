@@ -12,6 +12,8 @@ class Cand(val text: String, val reading: String, val used: Int = reading.length
 /** Turns kana into kanji. */
 interface Engine {
     fun convert(reading: String): List<Cand>
+    /** The other way: a short text with kanji as kana, a few words at a time, or null. */
+    fun reading(text: String): List<String>? = null
     fun chosen(c: Cand) {}
     fun save() {}
     fun forgetAll() {}

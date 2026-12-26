@@ -7,13 +7,21 @@ import java.util.UUID
 
 /** The command line in the keyboard: each command gives text to put in the app. */
 object Commands {
-    const val HELP = "sums, 12 ft in m, 2400x1200x6, date, time, uuid, rand 100, upper, lower, title, rev, len, wide, half, kata, b64, unb64, hex, bin"
+    const val HELP = "sums, 12 ft m, 2400x1200x6, 200pfc 6m, tap m12, bolt m12, date, time, uuid, rand 100, upper, lower, title, rev, len, wide, half, kata, b64, unb64, hex, bin"
 
-    /** The answer to a sum or a conversion, or null. */
+    /** The answer to a sum, a conversion, a weight or a thread, or null. */
     fun units(q: String): String? {
         val s = q.trim(); if (s.isEmpty()) return null
-        return Units.convert(s) ?: Plate.weigh(s) ?: (if (Calc.looksLikeSum(s)) Calc.eval(s) else null) ?: Units.common(s).firstOrNull()?.substringAfter("= ")
+        val name = s.substringBefore(' ').lowercase(); val rest = s.substringAfter(' ', "")
+        when (name) { "weight" -> return Plate.weigh(rest) ?: Sections.weigh(rest); "tap" -> return Bolts.tap(rest); "bolt" -> return Bolts.bolt(rest) }
+        // A section that can't be read yet is not a size to convert.
+        if (section.containsMatchIn(s)) return Sections.weigh(s)
+        return Units.convert(s) ?: Sections.weigh(s) ?: Plate.weigh(s) ?: (if (Calc.looksLikeSum(s)) Calc.eval(s) else null) ?: Units.common(s).firstOrNull()?.substringAfter("= ")
     }
+
+    private val section = Regex("\\d ?(?:ub|uc|pfc|shs|rhs|chs|ea|ua)(?![a-z])", RegexOption.IGNORE_CASE)
+    /** An answer that only says what else to type, so it is shown but never put in the text. */
+    fun isHint(a: String) = a.startsWith("There is no ") || " comes in " in a || " don't measure " in a
 
     fun run(q: String): String? {
         val s = q.trim(); if (s.isEmpty()) return null

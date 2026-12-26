@@ -7,7 +7,10 @@ An English and Japanese keyboard for Android that looks like a terminal. It has 
 - **Swipe along space** to change between English and Japanese. The keyboard remembers the language of each app.
 - **Hold space and slide** to move the cursor. **Slide left from del** to delete whole words.
 - **Japanese:** 12 flick keys, or repeated taps, with kanji from Google's open-source Mozc engine. `▼` opens every choice. Space goes through them, and enter takes one.
+- **Furigana:** select or copy text with kanji, and its reading shows in the prompt line. Tap it to copy it. `CLI furigana` in the menu of selected text does the same without the keyboard, with the reading over each kanji. It is a best guess, and names are often wrong.
 - **Tabs:** clipboard, shortcuts, units and sums, emoji and kaomoji, notes for CLI Launcher, and a small command line (type `help`).
+- **Steel:** in the units or command tab, `310ub40.4 6m` gives the weight, `tap m12` the drill, and `bolt m12` the spanner and hole.
+- **Tasks:** in the note tab, `task order plate fri 2pm` makes a task in CLI Launcher.
 - **Terminal apps** get a row with esc, ctrl and arrows, and words are never changed there or in code apps.
 - **Password managers** show their suggestions in the prompt line.
 

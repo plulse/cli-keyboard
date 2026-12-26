@@ -32,8 +32,8 @@ interface Hands {
 }
 
 /** A piece of the prompt line that can be tapped. */
-class Bit(val text: String, val color: Int, val pick: Int = NONE, val ruby: String = "", val gap: Boolean = true) {
-    companion object { const val NONE = -100; const val TYPED = -1; const val FIX = -2; const val REST = -3; const val MORE = -4; const val RESULT = -5; const val FIND = -6 }
+class Bit(val text: String, val color: Int, val pick: Int = NONE, val ruby: String = "", val wrap: Boolean = false) {
+    companion object { const val NONE = -100; const val TYPED = -1; const val FIX = -2; const val REST = -3; const val MORE = -4; const val RESULT = -5; const val FIND = -6; const val COPY = -7 }
 }
 
 /** The prompt line, the keys and the status line, all drawn by hand. */
@@ -97,6 +97,17 @@ class Face(c: Context, private val hands: Hands) : View(c) {
     }
 
     private fun wide(b: Bit, size: Float): Float { p.typeface = Ink.font(context); p.textSize = size; return p.measureText(b.text) }
+    /** Breaks at a space if there is one in the second half of the line, and anywhere if not, as Japanese does. */
+    private fun lines(s: String, size: Float, room: Float): List<String> {
+        p.typeface = Ink.font(context); p.textSize = size
+        val out = ArrayList<String>(); var rest = s
+        while (rest.isNotEmpty()) {
+            var n = p.breakText(rest, true, room, null).coerceAtLeast(1)
+            if (n < rest.length) { val at = rest.lastIndexOf(' ', n); if (at > n / 2) n = at else if (rest[n - 1].isHighSurrogate() && n > 1) n-- }
+            out += rest.take(n).trimEnd(); rest = rest.drop(n).trimStart(' ')
+        }
+        return out
+    }
     private fun prompt(c: Canvas) {
         spots.clear()
         val mid = promptTall / 2f; val size = 40 * u
@@ -113,6 +124,14 @@ class Face(c: Context, private val hands: Hands) : View(c) {
         if (!caret) cursor.visibility = GONE else if (left.none { it.pick == Bit.TYPED }) caretAt(x, 22 * u)
         // The right side fits as many as it can, in order, pushed to the edge.
         val room = width - 28 * u - (x + 40 * u)
+        right.singleOrNull()?.takeIf { it.wrap && wide(it, size) > room }?.let { b ->
+            // Too long for one line, so it gets two or three smaller ones.
+            val left = x + 40 * u; val s = if (lines(b.text, 31 * u, room).size <= 2) 31 * u else 25 * u
+            val all = lines(b.text, s, room); val n = all.size.coerceAtMost(3); val step = s * 1.2f
+            for (i in 0 until n) text(c, if (i == n - 1 && all.size > n) all[i].dropLast(1) + "…" else all[i], left, mid + (i - (n - 1) / 2f) * step, s, b.color, align = Paint.Align.LEFT)
+            spots += RectF(left - 20 * u, 0f, width.toFloat(), promptTall.toFloat()) to b.pick
+            return
+        }
         val more = right.lastOrNull { it.pick == Bit.MORE }
         val fit = ArrayList<Pair<Bit, Float>>(); var used = if (more != null) wide(more, size) + 36 * u else 0f
         for (b in right) { if (b === more) continue; val w = wide(b, size); if (used + w > room) break; fit += b to w; used += w + 40 * u }

@@ -6,7 +6,7 @@ import com.google.android.apps.inputmethod.libs.mozc.session.MozcJni
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** Just enough of the protobuf format to talk to Mozc: whole numbers, text and nested messages. */
+/** Just enough of the protobuf format to talk to Mozc: whole numbers, text, nested messages and reading groups. */
 internal class Msg {
     private val out = ByteArrayOutputStream()
     private fun varint(n: Long) { var v = n; while (v and 0x7fL.inv() != 0L) { out.write((v.toInt() and 0x7f) or 0x80); v = v ushr 7 }; out.write(v.toInt()) }
@@ -23,12 +23,16 @@ internal class Msg {
         fun read(b: ByteArray, each: (Int, Long, ByteArray?) -> Unit) {
             var i = 0
             fun varint(): Long { var v = 0L; var s = 0; while (true) { val x = b[i++].toInt(); v = v or ((x and 0x7f).toLong() shl s); if (x >= 0) return v; s += 7 } }
+            var deep = 0; var start = 0
             while (i < b.size) {
-                val key = varint(); val field = (key ushr 3).toInt()
+                val from = i; val key = varint(); val field = (key ushr 3).toInt()
+                // A group is an older kind of nested message, with a mark at each end instead of a length.
                 when ((key and 7).toInt()) {
-                    0 -> each(field, varint(), null)
+                    0 -> { val n = varint(); if (deep == 0) each(field, n, null) }
                     1 -> i += 8
-                    2 -> { val n = varint().toInt(); each(field, 0, b.copyOfRange(i, i + n)); i += n }
+                    2 -> { val n = varint().toInt(); if (deep == 0) each(field, 0, b.copyOfRange(i, i + n)); i += n }
+                    3 -> if (deep++ == 0) start = i
+                    4 -> if (--deep == 0) each(field, 0, b.copyOfRange(start, from))
                     5 -> i += 4
                     else -> return
                 }
@@ -80,6 +84,19 @@ class Mozc internal constructor(private val send: (ByteArray) -> ByteArray) : En
         return list
     }
 
+    @Synchronized override fun reading(text: String): List<String>? {
+        if (session == 0L) start()
+        return read(text) ?: run { start(); read(text) }
+    }
+    private fun read(text: String): List<String>? {
+        command(RESET_CONTEXT); given = ""
+        val out = ask(SEND_COMMAND) { put(4, Msg().put(1, CONVERT_REVERSE).put(4, text)) }
+        val all = ArrayList<String>()
+        Msg.read(Msg.bytes(out, 5) ?: return null) { f, _, b -> if (f == 2 && b != null) (Msg.bytes(b, 6) ?: Msg.bytes(b, 4))?.let { all += it.decodeToString() } }
+        command(RESET_CONTEXT)
+        return all.ifEmpty { null }
+    }
+
     /** Tells Mozc what was picked, so it comes first next time. */
     @Synchronized override fun chosen(c: Cand) {
         val from = c.typed ?: return
@@ -94,7 +111,7 @@ class Mozc internal constructor(private val send: (ByteArray) -> ByteArray) : En
     companion object {
         private const val CREATE_SESSION = 1; private const val SEND_KEY = 3; private const val SEND_COMMAND = 5; private const val SYNC_DATA = 8
         private const val CLEAR_USER_HISTORY = 11; private const val CLEAR_USER_PREDICTION = 12; private const val SET_REQUEST = 17
-        private const val SUBMIT_CANDIDATE = 7; private const val RESET_CONTEXT = 10
+        private const val SUBMIT_CANDIDATE = 7; private const val CONVERT_REVERSE = 8; private const val RESET_CONTEXT = 10
         private const val FLICK_TO_HIRAGANA = 13; private const val AS_IS = 1; private const val HIRAGANA = 1
 
         /** Loads Mozc. It takes a moment, so don't call it from the main thread. Returns null if this phone can't run it. */

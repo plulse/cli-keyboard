@@ -1,5 +1,6 @@
 package local.clikeyboard
 
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -94,7 +95,7 @@ open class Keyboard : InputMethodService(), Hands {
     private val copied = ClipboardManager.OnPrimaryClipChangedListener {
         val c = runCatching { getSystemService(ClipboardManager::class.java).primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
         if (secret || c.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
-        if (c.itemCount > 0) c.getItemAt(0).text?.let { store.clip(it.toString()) }
+        if (c.itemCount > 0) c.getItemAt(0).text?.toString()?.let { t -> store.clip(t); if (t != given) { copy = true; copyTime = SystemClock.uptimeMillis(); furigana(0) { t } } }
         if (tab == Tab.CLIP) refresh()
     }
 
@@ -144,6 +145,8 @@ open class Keyboard : InputMethodService(), Hands {
         secret = password || i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         careful = terminal || app in CODE || i.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
         isTerminal = terminal
+        // What was copied a moment ago still counts in the next box.
+        if (!same && !(copy && SystemClock.uptimeMillis() - copyTime < 60_000)) hush()
         if (!same) { tab = Tab.TYPE; own.clear(); finding = false; symbols = false; shift = 0; ctrl = false }
         numbers = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME
         japanese = !password && store.japanese(app)
@@ -164,15 +167,51 @@ open class Keyboard : InputMethodService(), Hands {
     /** If the person moves the cursor out of the word, the word is finished as it stands. */
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce)
+        if (ns != ne) { if (!secret && !raw) { copy = false; furigana(150) { currentInputConnection?.getSelectedText(0)?.toString() } } }
+        else if (!copy && (os != oe || reading != null)) { val had = reading != null; hush(); if (had) refresh() }
         if ((taps.isNotEmpty() || kana.isNotEmpty()) && !raw) {
             if (cs >= 0 && (ns != ce || ne != ce)) { currentInputConnection?.finishComposingText(); reset(); refresh() }
         } else if (!capturing) { val was = shift; autoShift(); if (taps.isEmpty() && kana.isEmpty()) { if (undo == null) prev = null; if (was != shift || prev == null) refresh() } }
     }
 
+    // Furigana: the reading of kanji that was selected or copied.
+
+    private var reading: String? = null
+    private var readFrom = ""
+    /** True if it was copied, so it stays when the selection goes. */
+    private var copy = false
+    private var copyTime = 0L
+    /** The last reading that was put on the clipboard. */
+    private var given = ""
+    private var copiedIt = false
+    @Volatile private var readTurn = 0
+
+    /** Reads [get] away from the main thread, after [wait] ms without another change. */
+    private fun furigana(wait: Long, get: () -> String?) {
+        val turn = ++readTurn
+        main.postDelayed({
+            if (turn != readTurn) return@postDelayed
+            val t = get()?.trim()?.takeIf { it.length <= 2000 && Furigana.has(it) }
+            val e = engine
+            if (t == null || e == null) { if (reading != null) { hush(); refresh() }; return@postDelayed }
+            if (t == readFrom && reading != null) return@postDelayed
+            thread {
+                val r = runCatching { Furigana.plain(Furigana.read(t) { if (turn == readTurn) e.reading(it) else null }) }.getOrNull()
+                main.post { if (turn == readTurn) { copiedIt = false; readFrom = t; reading = r?.takeIf { it != t }; refresh() } }
+            }
+        }, wait)
+    }
+    private fun hush() { readTurn++; reading = null; copiedIt = false; copy = false }
+    private fun copyReading() {
+        given = reading ?: return
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("furigana", given))
+        hush(); copiedIt = true; refresh()
+    }
+
     // Typing.
 
     override fun letter(s: String, x: Float, y: Float) {
-        val c = s[0]
+        val c = s[0]; hush()
         if (capturing) { own.append(s); afterLetter(); refresh(); return }
         if (ctrl) { sendCtrl(c); return }
         if (raw || plain) { currentInputConnection?.commitText(s, 1); afterLetter(); refresh(); return }
@@ -206,6 +245,7 @@ open class Keyboard : InputMethodService(), Hands {
     private fun afterLetter() { if (shift == 1) shift = 0 }
 
     override fun symbol(s: String) {
+        hush()
         if (capturing) { own.append(s); refresh(); return }
         if (ctrl && s.length == 1) { sendCtrl(s[0]); return }
         val accent = s[0].isLetter()
@@ -239,6 +279,7 @@ open class Keyboard : InputMethodService(), Hands {
     private fun work(): Offer? = english?.offer(taps, prev)
 
     override fun press(act: Do) {
+        hush()
         when (act) {
             Do.SHIFT -> { val now = SystemClock.uptimeMillis(); shift = if (shift == 0) 1 else if (shift == 1 && now - shiftTime < 350) 2 else 0; shiftTime = now; refresh() }
             Do.SYM -> { symbols = true; refresh() }
@@ -349,6 +390,7 @@ open class Keyboard : InputMethodService(), Hands {
         prev = null; autoShift(); refresh()
     }
     override fun deleteWords(n: Int) {
+        hush()
         if (capturing) { repeat(n) { own.setLength(own.trimEnd().dropLastWhile { it != ' ' }.length) }; refresh(); return }
         val ic = currentInputConnection ?: return
         undo = null
@@ -361,6 +403,7 @@ open class Keyboard : InputMethodService(), Hands {
         prev = null; autoShift(); refresh()
     }
     override fun cursor(steps: Int) {
+        hush()
         if (capturing) return
         val ic = currentInputConnection ?: return
         if (kana.isNotEmpty()) commitKana()
@@ -394,6 +437,7 @@ open class Keyboard : InputMethodService(), Hands {
     // Japanese.
 
     override fun kana(key: Char, way: Int, flick: String) {
+        hush()
         if (key !in Kana.flick) { val s = if (way == Face.TAP) key else flick.getOrNull(way - 1) ?: return; numberKey(s); return }
         val now = SystemClock.uptimeMillis()
         if (capturing) { own.append(if (way == Face.TAP) key else flick[way - 1]); refresh(); return }
@@ -455,15 +499,18 @@ open class Keyboard : InputMethodService(), Hands {
     private var lastRun: Pair<String, String?> = "" to null
     private fun useOwn() {
         when (tab) {
-            Tab.UNITS, Tab.CMD -> { val a = answer() ?: return; currentInputConnection?.commitText(a, 1); own.clear() }
+            Tab.UNITS, Tab.CMD -> { val a = answer()?.takeIf { !Commands.isHint(it) } ?: return; currentInputConnection?.commitText(a, 1); own.clear() }
             Tab.NOTE -> { if (own.isNotBlank()) saveNote(own.toString().trim()); return }
             Tab.EMOJI -> { emoji?.find(own.toString())?.firstOrNull()?.let(::putEmoji); own.clear(); finding = false }
             else -> {}
         }
         refresh()
     }
+    /** What "task order plate fri 2pm" should become. The launcher finds the time in it. */
+    private fun task(s: String) = Regex("task[\\s　]+(\\S.*)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).matchEntire(s.trim())?.groupValues?.get(1)
     private fun saveNote(s: String) {
-        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, s).setComponent(ComponentName("local.clilauncher", "local.clilauncher.ShareNote")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val task = task(s)
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, task ?: s).setComponent(ComponentName("local.clilauncher", "local.clilauncher." + if (task != null) "ShareTask" else "ShareNote")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { startActivity(i) }.isSuccess) { own.clear(); tab = Tab.TYPE; refresh() } else Toast.makeText(this, "CLI Launcher isn't installed", Toast.LENGTH_SHORT).show()
     }
     private fun putEmoji(e: String) { currentInputConnection?.commitText(e, 1); if (e.length < 12 && e !in Emoji.KAOMOJI && !secret) store.emoji = listOf(e) + (store.emoji - e) }
@@ -473,6 +520,7 @@ open class Keyboard : InputMethodService(), Hands {
         when {
             i == Bit.MORE -> { full = !full; refresh() }
             i == Bit.RESULT -> useOwn()
+            i == Bit.COPY -> copyReading()
             i == Bit.FIND -> { finding = true; refresh() }
             finding -> { emoji?.find(own.toString())?.getOrNull(i)?.let { putEmoji(it) } }
             tab != Tab.TYPE -> {}
@@ -505,10 +553,11 @@ open class Keyboard : InputMethodService(), Hands {
             tab == Tab.TEXT -> left += Bit("your shortcuts", Ink.DIM)
             tab == Tab.EMOJI && !finding -> left += Bit("tap here to search", Ink.DIM, Bit.FIND)
             capturing -> {
-                left += Bit(own.toString().takeLast(24), Ink.LIGHT, Bit.TYPED)
+                val a = if (tab == Tab.UNITS || tab == Tab.CMD) answer() else null
+                left += Bit(own.toString().let { if (tab == Tab.NOTE) end(it, if (task(it) != null) 20 else 24) else if (a != null && it.length + a.length > 34 && it.length > 10) "…" + it.takeLast(9) else it.takeLast(24) }, Ink.LIGHT, Bit.TYPED)
                 if (tab == Tab.EMOJI) emoji?.find(own.toString())?.take(12)?.forEachIndexed { i, e -> right += Bit(e, Ink.GREEN, i) }
-                else if (tab == Tab.NOTE) { if (own.isNotBlank()) right += Bit("[ save ]", Ink.WARN, Bit.RESULT) }
-                else answer()?.let { right += Bit("[ ${if (it.length > 18) it.take(17) + "…" else it} ]", Ink.WARN, Bit.RESULT) }
+                else if (tab == Tab.NOTE) { if (own.isNotBlank()) right += Bit(if (task(own.toString()) != null) "[ save task ]" else "[ save ]", Ink.WARN, Bit.RESULT) }
+                else if (a != null) right += if (Commands.isHint(a)) Bit(a, Ink.DIM, wrap = true) else Bit("[ $a ]", Ink.WARN, Bit.RESULT, wrap = true)
             }
             kana.isNotEmpty() -> {
                 left += Bit(kana.toString().let { if (it.length > 7) "…" + it.takeLast(6) else it }, Ink.LIGHT, Bit.TYPED)
@@ -524,6 +573,12 @@ open class Keyboard : InputMethodService(), Hands {
                     o.others.forEachIndexed { i, w -> right += Bit(w, Ink.DIM, i) }
                 }
             }
+            reading != null && !secret -> {
+                val one = readFrom.replace('\n', ' ')
+                left += Bit(if (one.length > 8) one.take(4) + "…" else one, Ink.DIM)
+                right += Bit("[ ${reading!!.replace('\n', ' ')} ]", Ink.WARN, Bit.COPY, wrap = true)
+            }
+            copiedIt -> left += Bit("reading copied", Ink.DIM)
             !plain && !careful && !japanese -> nexts().take(4).forEachIndexed { i, w -> right += Bit(w, Ink.DIM, i) }
         }
         f.left = left; f.right = right
@@ -536,6 +591,8 @@ open class Keyboard : InputMethodService(), Hands {
         })
         panel()
     }
+    /** The end of [s] in the room of [n] letters, so that the button after it still fits. A Japanese one counts as two. */
+    private fun end(s: String, n: Int): String { var room = n; val t = s.takeLastWhile { c -> room -= if (c < '\u1100') 1 else 2; room >= 0 }; return if (t.length == s.length) s else "…" + t.drop(1).trimStart { it.isLowSurrogate() } }
     private fun ruby(c: Cand) = if (c.text.any { it in '\u4e00'..'\u9fff' || it == '々' }) c.reading else ""
 
     private fun panel() {
@@ -609,7 +666,9 @@ open class Keyboard : InputMethodService(), Hands {
         @Synchronized fun ready(c: android.content.Context) {
             if (english == null) english = English(c.assets.open("en.txt"), c.assets.open("en2.txt"))
             if (emoji == null) emoji = android.graphics.Paint().let { p -> Emoji(c.assets.open("emoji.txt"), p::hasGlyph) }
-            if (engine == null && !tried) { tried = true; engine = Mozc.load(c.applicationContext) }
+            kanji(c)
         }
+        /** Loads only the kanji engine, or waits for it. */
+        fun kanji(c: android.content.Context): Engine? = synchronized(Mozc::class.java) { if (engine == null && !tried) { tried = true; engine = Mozc.load(c.applicationContext) }; engine }
     }
 }

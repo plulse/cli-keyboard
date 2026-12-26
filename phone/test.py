@@ -92,6 +92,18 @@ def tabs():
     now = see('Hello 今日')[0]; assert now.strip() != 'Hello 今日', f'no emoji went in: {now}'
     tap(77, y)
 
+def furigana():
+    """selected kanji shows its reading, and a tap copies it"""
+    _, x, y = see('Hello 今日'); tap(x, y); shown(); sh('input keycombination 113 29'); time.sleep(3); shot('furigana')
+    tap(900, LINE); time.sleep(1); sh('input keyevent 279'); see('Hello きょう')
+    # Android's own note about what was copied has to go before the next test.
+    time.sleep(7)
+
+def menu():
+    """CLI furigana in the text menu"""
+    sh(f"am start -a android.intent.action.PROCESS_TEXT -t text/plain -n {APP}/.Reader --es android.intent.extra.PROCESS_TEXT '取り扱い説明書'")
+    see('とりあつかいせつめいしょ'); shot('menu'); _, x, y = see('[ close ]'); tap(x, y); see('Hello')
+
 def passwords():
     """a password manager's suggestion can be seen and tapped"""
     _, x, y = see('user box'); tap(x, y); shown(); time.sleep(3); shot('passwords')
@@ -105,7 +117,7 @@ def settings():
 
 def main(apk, helper):
     failed = []
-    for f in [lambda: install(apk, helper), english, japanese, tabs, passwords, settings]:
+    for f in [lambda: install(apk, helper), english, japanese, tabs, furigana, passwords, menu, settings]:
         name = f.__doc__ or install.__doc__; start = time.time()
         try: f(); print(f'[x] {name}, {time.time() - start:.0f} s', flush=True)
         except Exception as e:

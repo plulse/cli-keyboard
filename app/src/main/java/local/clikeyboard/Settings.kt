@@ -89,6 +89,8 @@ class Settings : Activity() {
 
         title("swipes")
         page.addView(words("space, left or right: English / Japanese\nhold space, then slide: move the cursor\ndel, left: delete whole words\na key, down: its small symbol\nhold a letter: accents\ntab: take the dim text", Ink.DIM))
+        title("furigana")
+        page.addView(words("Select or copy text with kanji to see its reading in the top line, and tap it to copy it. In other apps, choose CLI furigana in the menu of selected text. Names are often wrong.", Ink.DIM))
         title("privacy")
         page.addView(words("This app has no permissions, so it can't use the internet. Nothing is learned in password or private boxes.", Ink.DIM))
         button("licences") { AlertDialog.Builder(this).setMessage(assets.open("licences.txt").bufferedReader().readText()).setPositiveButton("close", null).show() }

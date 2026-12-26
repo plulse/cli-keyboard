@@ -26,7 +26,7 @@ class AnswersTest {
 
     @Test fun typed() {
         assertEquals("242.4 kg (310UB40.4, 40.4 kg/m)", Commands.units("310ub40.4 6m")); assertEquals("242.4 kg (310UB40.4, 40.4 kg/m)", Commands.run("Weight 310UB40.4 6m"))
-        assertEquals("135.65 kg (steel, 7850 kg/m3)", Commands.units("weight 2400x1200x6")); assertEquals("M12 x 1.75: 10.2 mm drill", Commands.run("Tap M12"))
+        assertEquals("135.65 kg (steel, 7850 kg/m3)", Commands.units("weight 2400x1200x6")); assertEquals("M12 x 1.75: 10.2 mm drill", Commands.run("Tap M12")); assertEquals("1/2-13 UNC: 10.8 mm drill", Commands.units("Tap 1/2 UNC")); assertEquals("#10-32 UNF: 4.1 mm drill", Commands.run("tap #10-32"))
         for (q in listOf("tap", "tap m13", "bolt", "weight", "310ub40.4 cheese", "310ub40.4 6m 3m", "a 3/4\" bolt")) assertEquals(q, null, Commands.units(q))
         assertTrue(Commands.isHint(Commands.units("310ub")!!)); assertTrue(Commands.isHint(Commands.units("300ub40")!!)); assertTrue(!Commands.isHint(Commands.units("bolt m12")!!))
         assertEquals("3.6576 m", Commands.units("12 ft in m"))
@@ -42,4 +42,11 @@ class AnswersTest {
         assertEquals("$m: ${mm("spanner")} spanner" + (if (other.isEmpty()) "" else " ($other)") + ", ${mm("hole")} hole" + (if (b.has("structural hole") && mm("structural hole") != mm("hole")) " (structural ${mm("structural hole")})" else ""), Bolts.bolt(m))
     }
 
+    @Test fun everyInchThread() = all("inch").forEach { b ->
+        val s = b.getString("size"); val both = listOf("unc", "unf").map { "$s-${b.get(it)} ${it.uppercase()}: ${plain(b.get("$it drill"))} mm drill" }
+        assertEquals(both[0], Bolts.tap("$s unc")); assertEquals(both[1], Bolts.tap("$s-${b.get("unf")}")); assertEquals(both.joinToString(", "), Bolts.tap(s + if ('#' in s || '/' in s) "" else " in"))
+        val bolt = Bolts.bolt("$s unc")
+        if (!b.has("spanner")) assertEquals(null, bolt)
+        else assertTrue("$bolt", bolt!!.startsWith("$s in: ${b.getString("spanner")} in spanner" + (if (b.has("structural spanner")) " (structural ${b.getString("structural spanner")} in)" else "") + ", ${b.getString("hole")} in hole ("))
+    }
 }

@@ -97,10 +97,12 @@ class Face(c: Context, private val hands: Hands) : View(c) {
     }
 
     private fun wide(b: Bit, size: Float): Float { p.typeface = Ink.font(context); p.textSize = size; return p.measureText(b.text) }
+    private val fraction = Regex("(?<=\\d) (?=\\d+/\\d)")
     /** Breaks at a space if there is one in the second half of the line, and anywhere if not, as Japanese does. */
-    private fun lines(s: String, size: Float, room: Float): List<String> {
+    internal fun lines(s: String, size: Float, room: Float): List<String> {
         p.typeface = Ink.font(context); p.textSize = size
-        val out = ArrayList<String>(); var rest = s
+        // 1 1/2 stays together, because 1/2 alone is another size.
+        val out = ArrayList<String>(); var rest = s.replace(fraction, "\u00a0")
         while (rest.isNotEmpty()) {
             var n = p.breakText(rest, true, room, null).coerceAtLeast(1)
             if (n < rest.length) { val at = rest.lastIndexOf(' ', n); if (at > n / 2) n = at else if (rest[n - 1].isHighSurrogate() && n > 1) n-- }

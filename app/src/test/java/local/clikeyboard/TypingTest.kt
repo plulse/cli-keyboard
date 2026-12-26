@@ -127,6 +127,8 @@ class TypingTest {
     @Test fun steelAndBolts() {
         tab(3); fun own(s: String) { board.tab(0); board.tab(3); s.forEach { board.symbol(it.toString()) }; lay() }
         own("bolt m12"); shot("10-bolt"); own("weight 310ub40.4 6m x4"); shot("11-section")
+        own("bolt 1 1/2"); shot("18-inch-bolt"); own("tap 1 1/2"); shot("19-inch-tap")
+        for (room in 300..900 step 10) face.lines("1 1/2-6 UNC: 34 mm drill, 1 1/2-12 UNF: 36 mm drill", 31f, room.toFloat()).let { l -> assertTrue("$l", l.none { it.startsWith("1/2") }) }
         own("310ub"); shot("12-hint"); key("enter"); assertEquals("a hint is not put in the text", "", text)
         own("tap m12"); key("enter"); assertEquals("M12 x 1.75: 10.2 mm drill", text)
         tab(6); type("help"); shot("13-help")

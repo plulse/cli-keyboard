@@ -32,7 +32,7 @@ Needs JDK 17 or newer and Android SDK 36, with `ANDROID_HOME` set.
 
 - All tests: `./gradlew :app:testDebugUnitTest` (about a minute). One: add `--tests '*TypingTest'`. If the Robolectric download is blocked, add `-ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2`.
 - `TypingTest` types on the real keyboard and saves pictures to `app/build/shots`.
-- Every push that changes more than text is tested on GitHub (`test.yml`), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji and password suggestions. Its pictures are kept with the run as `phone-pictures`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
+- Every push that changes more than text is tested on GitHub (`test.yml`), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji and password suggestions. Its pictures are kept with the run as `phone-pictures`, with small copies in the log: save the log and run `python3 phone/pictures.py read <log> <folder>`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
 - `phone/helper` is a login page and a pretend password manager, and `phone/lib` is the Mozc engine for the virtual phone. Neither is in a release.
 - What only the real phone shows: Samsung's own keyboard buttons, the fold, the front screen, how typing feels, and real password managers.
 

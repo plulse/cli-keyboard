@@ -12,7 +12,32 @@ permissions:
   contents: read
 
 jobs:
+  # The same code is only tested once, so moving a tested branch to main doesn't test it again.
+  # Started by hand or by a release, the tests always run.
+  tested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      by: ${{ steps.look.outputs.by }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: look
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          C=$(tools/tested.sh); echo "by=$C" >> "$GITHUB_OUTPUT"
+          [ -z "$C" ] || echo "::notice::This code has already passed, in $C."
   test:
+    needs: tested
+    if: needs.tested.outputs.by == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -25,6 +50,8 @@ jobs:
           java-version: 21
       - run: ./gradlew :app:testDebugUnitTest -ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2
   phone:
+    needs: tested
+    if: needs.tested.outputs.by == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -38,10 +65,18 @@ jobs:
       - name: Build the app and start the phone
         timeout-minutes: 14
         run: |
+          # Both at once, because each takes over a minute and a half.
+          phone/start.sh > start.txt 2>&1 & PHONE=$!
           ./gradlew :app:assembleDebug :helper:assembleDebug -Pabi=x86_64 > build.txt 2>&1 || { tail -50 build.txt; exit 1; }
+          echo "built after $SECONDS s"
           ./gradlew --stop > /dev/null
-          phone/start.sh
+          wait $PHONE || { cat start.txt; exit 1; }
+          cat start.txt; echo "ready after $SECONDS s"
       - run: python3 phone/test.py app/build/outputs/apk/debug/app-debug.apk phone/helper/build/outputs/apk/debug/helper-debug.apk
+      - name: Pictures
+        if: always()
+        continue-on-error: true
+        run: pip install --quiet --break-system-packages pillow==13.0.0 && python3 phone/pictures.py print
       - if: failure()
         run: mkdir -p phone/shots; $ANDROID_HOME/platform-tools/adb logcat -d -t 3000 > phone/shots/logcat.txt; cp emulator.txt phone/shots/ || true
       - if: always()

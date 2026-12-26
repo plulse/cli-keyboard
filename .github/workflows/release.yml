@@ -8,7 +8,7 @@ concurrency: release
 
 jobs:
   # Each change is tested once. A release itself only changes text, VERSION and BUILD, so what counts is the
-  # last commit that changed anything else. Tests only run here if that one has not passed them on main.
+  # last commit that changed anything else. Tests only run here if that one has not passed them on any branch.
   tested:
     runs-on: ubuntu-24.04
     permissions:
@@ -26,12 +26,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          C=$(git log -1 --format=%H -- . ':(exclude,glob)**/*.md' ':!VERSION' ':!BUILD')
-          N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$C&event=push&branch=main&status=success" --jq .total_count)
-          if [ "$N" -gt 0 ]; then echo "test=passed" >> "$GITHUB_OUTPUT"; echo "::notice::$C has already passed."; else echo "::notice::$C has not passed yet, so the tests run now."; fi
+          C=$(tools/tested.sh)
+          if [ -n "$C" ]; then echo "test=passed" >> "$GITHUB_OUTPUT"; echo "::notice::This code has already passed, in $C."; else echo "::notice::This code has not passed yet, so the tests run now."; fi
   test:
     needs: tested
     if: needs.tested.outputs.test != 'passed'
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/test.yml
   release:
     needs: [tested, test]

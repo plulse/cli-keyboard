@@ -938,3 +938,11 @@ Copyright (c) 2010, JAPAN POST SERVICE CO.,Ltd.
 All rights reserved.
 
 大口事業所個別番号番号データについては郵便事業株式会社は著作権を主張しません。自由に配布していただいて結構です。郵便事業株式会社への許諾も必要ありません。
+
+THE APP ITSELF
+CLI Keyboard, Copyright 2026 plulse. MIT License, whose text is the same as for the Hack font above.
+
+PARTS FROM KOTLIN AND ANDROID
+The Kotlin standard library, Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.
+The AndroidX libraries (autofill and what it needs), Copyright The Android Open Source Project.
+Both are under the Apache License, Version 2.0, whose text is above under Abseil.

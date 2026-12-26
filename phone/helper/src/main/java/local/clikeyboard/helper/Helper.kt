@@ -29,21 +29,24 @@ import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.autofill.inline.v1.InlineSuggestionUi
 
-/** A login page. It shows what is in its boxes, so the test can read it. Nothing here is real. */
+/** A box to type in and a login page. It shows what is in its boxes, so the test can read them. Nothing here is real. */
 class Login : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        // Android saves a picture of an app when you leave it, and that crashes emulator 37.3.
+        setRecentsScreenshotEnabled(false)
         val got = TextView(this).apply { textSize = 18f }
         fun box(name: String, fill: String, kind: Int) = EditText(this).apply { hint = name; setAutofillHints(fill); inputType = InputType.TYPE_CLASS_TEXT or kind; minHeight = 160 }
         val user = box("user box", View.AUTOFILL_HINT_USERNAME, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = box("pass box", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val plain = EditText(this).apply { hint = "plain box"; minHeight = 160; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
         val watch = object : TextWatcher {
             override fun afterTextChanged(s: Editable) { got.text = "got: ${user.text} / ${pass.text}" }
             override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
         }
         user.addTextChangedListener(watch); pass.addTextChangedListener(watch)
-        setContentView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 200, 40, 0); addView(got); addView(user); addView(pass) })
+        setContentView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 200, 40, 0); addView(got); addView(plain); addView(user); addView(pass) })
     }
 }
 

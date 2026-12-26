@@ -73,17 +73,17 @@ def install(apk, helper):
     sh('settings put secure show_ime_with_hard_keyboard 1; settings put system screen_off_timeout 600000; settings put secure immersive_mode_confirmations confirmed')
     sh(f'ime enable {APP}/.Keyboard; ime set {APP}/.Keyboard; settings put secure autofill_service {HELPER}/.Fill')
     assert APP in sh('settings get secure default_input_method'); assert HELPER in sh('settings get secure autofill_service')
-    sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on')
+    sh(f'am start -n {HELPER}/.Login'); see('plain box')
 
 def english():
     """a typing mistake is fixed"""
-    _, x, y = see('try it here'); tap(x, y); shown(); letters('helko '); shot('english'); see('Hello ')
+    _, x, y = see('plain box'); tap(x, y); shown(); letters('helko '); shot('english'); see('Hello ')
 
 def japanese():
     """kana becomes kanji"""
     # The engine unpacks its dictionary the first time.
     time.sleep(10); language(); kana(2, 0, dx=-90); kana(2, 2, dy=90); kana(1, 3); kana(1, 0, dy=-90); shot('kana'); see('きょう')
-    tap(972, row(2)); see('今日'); shot('kanji'); tap(972, row(3)); see('Hello 今日'); shot('japanese')
+    tap(972, row(2)); see('今日'); shot('kanji'); tap(972, row(3)); see('Hello 今日'); shot('japanese'); language()
 
 def tabs():
     """the tabs can be tapped above Android's own buttons"""
@@ -94,13 +94,18 @@ def tabs():
 
 def passwords():
     """a password manager's suggestion can be seen and tapped"""
-    sh(f'am start -n {HELPER}/.Login'); _, x, y = see('user box'); tap(x, y); shown(); time.sleep(3); shot('passwords')
+    _, x, y = see('user box'); tap(x, y); shown(); time.sleep(3); shot('passwords')
     asked = sh('logcat -d -s KeyboardTest', ok=False); assert 'the keyboard asked' in asked, f'the password manager says: {asked}'
     tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
 
+def settings():
+    """the app's own page opens"""
+    # Last, because emulator 37.3 crashes when Android saves a picture of an app that is left. The helper turns that off.
+    sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on'); shot('settings')
+
 def main(apk, helper):
     failed = []
-    for f in [lambda: install(apk, helper), english, japanese, tabs, passwords]:
+    for f in [lambda: install(apk, helper), english, japanese, tabs, passwords, settings]:
         name = f.__doc__ or install.__doc__; start = time.time()
         try: f(); print(f'[x] {name}, {time.time() - start:.0f} s', flush=True)
         except Exception as e:
@@ -109,8 +114,8 @@ def main(apk, helper):
     crash = sh(f'logcat -b crash -d | grep -A12 {APP}', ok=False)
     if crash: failed.append('no crashes'); print(crash[:4000])
     if failed:
-        print('--- crashes'); print(sh('logcat -b crash -d | tail -120', ok=False)[-12000:])
-        print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|has died|Exit zygote|Zygote *:|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
+        print('--- crashes'); print(sh('logcat -b crash -d | tail -45', ok=False)[-12000:])
+        print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|Exit zygote|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
         sys.exit(f'{len(failed)} did not work.')
     print('All of it works. Pictures:', *(f'{f.name} {f.stat().st_size // 1024} KB' for f in sorted(SHOTS.glob('*.png'))))
 

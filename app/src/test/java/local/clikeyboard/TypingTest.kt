@@ -89,13 +89,13 @@ class TypingTest {
         send(MotionEvent.ACTION_UP, k.x + 250, y); assertTrue(face.layout === Layout.kana)
     }
     @Test fun passwordSuggestionsFitTheTopLine() {
-        // What a password manager sends is a view of its own. This one stands in for it.
-        val chip = View(app).apply { minimumWidth = 300; minimumHeight = 100; setBackgroundColor(android.graphics.Color.WHITE) }
-        val tall = view.height; val strip = find<android.widget.HorizontalScrollView>(view)!!; val row = strip.getChildAt(0) as ViewGroup
-        row.addView(chip, 0, android.widget.LinearLayout.LayoutParams(300, 100)); strip.visibility = View.VISIBLE; lay()
-        val at = android.graphics.Rect(0, 0, chip.width, chip.height); (view as ViewGroup).offsetDescendantRectToMyCoords(chip, at); shot("10-passwords")
+        // Android sends a suggestion as a surface with its size set. This is the same kind of view.
+        val chip = android.view.SurfaceView(app).apply { layoutParams = ViewGroup.LayoutParams(300, 100) }
+        val tall = view.height; board.showFill(chip, 0); lay()
+        val at = android.graphics.Rect(0, 0, chip.width, chip.height); (view as ViewGroup).offsetDescendantRectToMyCoords(chip, at)
         assertEquals("the keyboard must not grow", tall, view.height)
-        assertTrue("the suggestion is at $at, but the top line ends at ${face.promptTall}", at.top >= 0 && at.bottom <= face.promptTall && at.height() == 100)
+        assertEquals("the suggestion keeps its size", "300x100", "${at.width()}x${at.height()}")
+        assertTrue("the suggestion is at $at, but the top line ends at ${face.promptTall}", at.top >= 0 && at.bottom <= face.promptTall)
     }
     @Test fun nextWord() { type("thank "); val b = text; key("tab"); assertEquals(b + "you ", text) }
     @Test fun missedSpace() { type("one ofthe "); assertEquals("One of the ", text) }

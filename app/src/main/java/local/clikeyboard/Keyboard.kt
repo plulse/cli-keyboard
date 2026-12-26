@@ -580,15 +580,19 @@ open class Keyboard : InputMethodService(), Hands {
     override fun onInlineSuggestionsResponse(r: InlineSuggestionsResponse): Boolean {
         clearFill()
         if (r.inlineSuggestions.isEmpty()) return true
-        val turn = ++fillTurn; val d = resources.displayMetrics.density
+        val turn = ++fillTurn
         r.inlineSuggestions.forEachIndexed { i, s ->
             s.inflate(this, Size(ViewGroup.LayoutParams.WRAP_CONTENT, chipTall), mainExecutor) { v ->
                 if (v == null || turn != fillTurn || !::fill.isInitialized) return@inflate
-                fillRow.addView(v, i.coerceAtMost(fillRow.childCount), LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * d).toInt() })
-                fill.visibility = View.VISIBLE
+                showFill(v, i)
             }
         }
         return true
+    }
+    /** Puts one suggestion in the top line. It comes with its size set. It has none of its own, so without that it is 0 wide and as tall as the screen. */
+    internal fun showFill(v: View, i: Int) {
+        fillRow.addView(v, i.coerceAtMost(fillRow.childCount), LinearLayout.LayoutParams(v.layoutParams.width, v.layoutParams.height).apply { marginStart = (6 * resources.displayMetrics.density).toInt() })
+        fill.visibility = View.VISIBLE
     }
     private var fillTurn = 0
     /** How tall the suggestions were asked to be. */

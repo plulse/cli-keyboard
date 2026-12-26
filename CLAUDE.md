@@ -8,11 +8,11 @@ CLI Launcher, CLI Desktop and CLI Keyboard carry this part word for word. Change
 
 - **Pushing:** finished, tested commits go to `main` without asking. Push once per finished update, not after each step. Try things out on a separate branch. No pull requests unless asked, and never rewrite history or move a tag without asking.
 - **Versions:** up 0.1 for features, 0.0.1 for fixes. Nothing else.
-- **Testing:** GitHub tests every push that changes more than text. Each change is tested once: a release uses the pass that same code already has, on any branch, and only runs what is missing. Run the tests a change needs here before pushing, and look at pictures of any screen that changed. Slow tests that only matter to a release run before a release.
+- **Testing:** GitHub tests every push that changes more than text. Each change is tested once: a release uses the pass that same code already has, on any branch, and only runs what is missing. Run the tests a change needs here before pushing, a new test alone before the rest, and look at pictures of any screen that changed. Slow tests that only matter to a release run before a release.
 - **When a test fails on GitHub:** read the full log and any crash log before changing anything, and have the test print them if it doesn't. If the cause is still not clear, try several fixes at once on a separate branch, instead of one after another.
 - **Releasing:** only when the owner says so, such as "release 1.15.0". Yes to a feature or a plan is not yes to a release. GitHub builds, signs, checks and publishes. Then download the published file, check its version, key and permissions, and only then say it can be installed.
 - **After each release:** once it is checked, review it in the same reply: what was done, how it was done, how long each part took, what went wrong or was done twice, and what would make the next one quicker or better. Measure from the run times, commits and the thread's record, and say what is an estimate. Keep it to about a page, with at most three improvements, best first, and what each would save. Say so if there are none. Don't make them until the owner picks. If one would help the other apps, start a thread for each of them once it is picked.
-- **Waiting:** wait to be told when a run is finished instead of checking again and again, because each check rereads the whole conversation.
+- **Waiting:** wait to be told when a run is finished instead of checking again and again, because each check rereads the whole conversation. If nothing will tell you, set one check-in for just after the run should end. The usual times are under Building and testing, Tests or Releasing below.
 - **Replies:** tag important claims 🟢 **[Certain]** with hard evidence, 🟡 **[Likely]** for a strong inference, 🔴 **[Guessing]** when filling a gap. Use APA references for outside sources. Point out better options. Any length is fine, but don't repeat things at the end. Say plainly what was not tested, and what the owner has to try.
 - **Public repository:** never commit signing keys, real names, email addresses or real notes. Test data is made up.
 - **Keys:** the signing key stays the same for good, or installed copies can't update.
@@ -32,7 +32,7 @@ Needs JDK 17 or newer and Android SDK 36, with `ANDROID_HOME` set.
 
 - All tests: `./gradlew :app:testDebugUnitTest` (about a minute). One: add `--tests '*TypingTest'`. If the Robolectric download is blocked, add `-ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2`.
 - `TypingTest` types on the real keyboard and saves pictures to `app/build/shots`.
-- Every push that changes more than text is tested on GitHub (`test.yml`), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji and password suggestions. Its pictures are kept with the run as `phone-pictures`, with small copies in the log: save the log and run `python3 phone/pictures.py read <log> <folder>`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
+- Every push that changes more than text is tested on GitHub (`test.yml`, 3 to 5 minutes, so check in after 5), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji and password suggestions. Its pictures are kept with the run as `phone-pictures`, with small copies in the log: save the log and run `python3 phone/pictures.py read <log> <folder>`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
 - `phone/helper` is a login page and a pretend password manager, and `phone/lib` is the Mozc engine for the virtual phone. Neither is in a release.
 - What only the real phone shows: Samsung's own keyboard buttons, the fold, the front screen, how typing feels, and real password managers.
 
@@ -40,7 +40,7 @@ Needs JDK 17 or newer and Android SDK 36, with `ANDROID_HOME` set.
 
 1. Set `VERSION` and `BUILD`, and add a heading at the top of `CHANGELOG.md`. The text under it becomes the release notes.
 2. Push `main` and wait until its Test has passed.
-3. Run the Release workflow on `main`. It signs with the `SIGNING_KEY` secret, checks the version, the key and that there are no permissions, and publishes.
+3. Run the Release workflow on `main`. It takes about 2 minutes if the code has already passed, so check in after 3. It signs with the `SIGNING_KEY` secret, checks the version, the key and that there are no permissions, and publishes.
 
 ## Where things are
 

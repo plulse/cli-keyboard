@@ -1,5 +1,5 @@
 ## 0.1.3 (build 4)
-- Suggestions from password managers now show in the top line. Before, they were drawn too low to be seen.
+- Suggestions from password managers now show in the top line. Before, the keyboard grew over the whole screen when one arrived, and the suggestion was drawn out of place.
 
 ## 0.1.2 (build 3)
 The first release: an English and Japanese keyboard that looks like a terminal, with no permissions and no internet access.

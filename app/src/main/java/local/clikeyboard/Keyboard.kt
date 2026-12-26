@@ -106,7 +106,7 @@ open class Keyboard : InputMethodService(), Hands {
         val box = object : FrameLayout(this) {
             override fun onMeasure(w: Int, h: Int) {
                 super.onMeasure(w, h)
-                // The suggestions are centred in their strip, so it has to know it is only as tall as the top line.
+                // The strip is exactly as tall as the top line. Left to choose, it takes the whole screen and the keyboard grows with it.
                 fill.measure(View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(face.promptTall, View.MeasureSpec.EXACTLY))
             }
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -116,7 +116,7 @@ open class Keyboard : InputMethodService(), Hands {
                 cells.layout(0, face.promptTall, r - l, face.promptTall + face.keysTall)
             }
         }
-        box.addView(face, FrameLayout.LayoutParams(-1, -2)); face.cursor.pivotX = 0f; face.cursor.pivotY = 0f; box.addView(face.cursor, FrameLayout.LayoutParams(1, 1)); box.addView(cells, FrameLayout.LayoutParams(-1, 1)); box.addView(fill, FrameLayout.LayoutParams(-1, -1))
+        box.addView(face, FrameLayout.LayoutParams(-1, -2)); face.cursor.pivotX = 0f; face.cursor.pivotY = 0f; box.addView(face.cursor, FrameLayout.LayoutParams(1, 1)); box.addView(cells, FrameLayout.LayoutParams(-1, 1)); box.addView(fill, FrameLayout.LayoutParams(-1, 1))
         return FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK); addView(box, FrameLayout.LayoutParams(-1, -2))
             // Android draws its own buttons over the bottom of every keyboard, to switch and to hide it, and takes all taps there.

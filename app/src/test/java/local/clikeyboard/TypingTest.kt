@@ -57,7 +57,7 @@ class TypingTest {
         info.packageName = name; info.inputType = type; info.imeOptions = options
         board.onStartInputView(info, false); lay()
     }
-    private fun lay() { view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); view.layout(0, 0, 1080, view.measuredHeight) }
+    private fun lay() { view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)); view.layout(0, 0, 1080, view.measuredHeight) }
     private var clock = 1000L
     private fun send(a: Int, x: Float, y: Float) { val e = MotionEvent.obtain(clock, clock, a, x, y, 0); face.onTouchEvent(e); e.recycle() }
     private fun touch(x: Float, y: Float, dx: Float = 0f, dy: Float = 0f, hold: Long = 0) {
@@ -91,9 +91,10 @@ class TypingTest {
     @Test fun passwordSuggestionsFitTheTopLine() {
         // What a password manager sends is a view of its own. This one stands in for it.
         val chip = View(app).apply { minimumWidth = 300; minimumHeight = 100; setBackgroundColor(android.graphics.Color.WHITE) }
-        val strip = find<android.widget.HorizontalScrollView>(view)!!; val row = strip.getChildAt(0) as ViewGroup
+        val tall = view.height; val strip = find<android.widget.HorizontalScrollView>(view)!!; val row = strip.getChildAt(0) as ViewGroup
         row.addView(chip, 0, android.widget.LinearLayout.LayoutParams(300, 100)); strip.visibility = View.VISIBLE; lay()
         val at = android.graphics.Rect(0, 0, chip.width, chip.height); (view as ViewGroup).offsetDescendantRectToMyCoords(chip, at); shot("10-passwords")
+        assertEquals("the keyboard must not grow", tall, view.height)
         assertTrue("the suggestion is at $at, but the top line ends at ${face.promptTall}", at.top >= 0 && at.bottom <= face.promptTall && at.height() == 100)
     }
     @Test fun nextWord() { type("thank "); val b = text; key("tab"); assertEquals(b + "you ", text) }

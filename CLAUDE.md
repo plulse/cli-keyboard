@@ -1,37 +1,47 @@
 # CLI Keyboard
 
-An English and Japanese Android keyboard in Kotlin, drawn by hand. The README says what it does.
+An English and Japanese Android keyboard in Kotlin, drawn by hand, for the owner's Galaxy Z Flip7 (Android 17, One UI 9). The README says what it does. CLI Launcher (`plulse/cli-launcher`) and CLI Desktop (`plulse/cli-desktop`) are its siblings, each built in its own session.
 
-## Rules
+## The same in all three apps
+
+CLI Launcher, CLI Desktop and CLI Keyboard carry this part word for word. Change it in `plulse/cli-launcher` first, then tell the other two sessions.
+
+- **Pushing:** finished, tested commits go to `main` without asking. Push once per finished update, not after each step. Try things out on a separate branch. No pull requests unless asked, and never rewrite history or move a tag without asking.
+- **Versions:** up 0.1 for features, 0.0.1 for fixes. Nothing else.
+- **Testing:** GitHub tests every push that changes more than text. Each change is tested once: a release uses the pass it already has on `main`, and only runs what is missing. Run the tests a change needs here before pushing, and look at pictures of any screen that changed. Slow tests that only matter to a release run before a release.
+- **Releasing:** only when the owner says so, such as "release 1.15.0". Yes to a feature or a plan is not yes to a release. GitHub builds, signs, checks and publishes. Then download the published file, check its version, key and permissions, and only then say it can be installed.
+- **Waiting:** wait to be told when a run is finished instead of checking again and again, because each check rereads the whole conversation.
+- **Replies:** tag important claims 🟢 **[Certain]** with hard evidence, 🟡 **[Likely]** for a strong inference, 🔴 **[Guessing]** when filling a gap. Use APA references for outside sources. Point out better options. Any length is fine, but don't repeat things at the end. Say plainly what was not tested, and what the owner has to try.
+- **Public repository:** never commit signing keys, real names, email addresses or real notes. Test data is made up.
+- **Keys:** the signing key stays the same for good, or installed copies can't update.
+- **Sessions:** start a new one for each batch of work, named after it, such as "Launcher 1.16: checklists on PC", in the **CLI apps** environment.
+- **Shared notes file:** its rules are in `notes-format/` in `plulse/cli-launcher`. Change them there first.
+
+## Always
+
 - **Privacy:** a keyboard sees everything typed. No permissions, so no internet. Learn nothing in password or private boxes. Learned words stay on the phone.
-- **Never commit** `release.jks`, `signing.properties`, the `SIGNING_KEY` text or personal details. The repository is public.
-- **Versions:** up 0.1 for features, 0.0.1 for fixes. `BUILD` goes up by one every time, and never down.
-- **Pushing:** push finished, tested commits to `main` without asking.
-- **Releasing:** only when the user says so, for example "push 0.1.3".
+- Never commit `release.jks`, `signing.properties` or the `SIGNING_KEY` text.
+- `BUILD` goes up by one for every version, and never down.
 - **Look:** black and green, the Hack font, and every key separate. For a change in looks, show pictures of a few options first.
 
-## Replies
-- Tag claims by confidence: 🟢 **[Certain]** for hard evidence, 🟡 **[Likely]** for a strong inference, 🔴 **[Guessing]** for filling gaps.
-- Use plain language and keep it short. Say if there is a better option. Cite sources in APA style.
-- Say what was not tested. The user tests on a Galaxy Z Flip 7.
+## Building and testing
 
-## Build and test
-Needs the Android SDK (`ANDROID_HOME`) and Java 17 or newer.
+Needs JDK 17 or newer and Android SDK 36, with `ANDROID_HOME` set.
 
-    ./gradlew testDebugUnitTest assembleDebug
+- All tests: `./gradlew :app:testDebugUnitTest` (about a minute). One: add `--tests '*TypingTest'`. If the Robolectric download is blocked, add `-ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2`.
+- `TypingTest` types on the real keyboard and saves pictures to `app/build/shots`.
+- Every push that changes more than text is tested on GitHub (`test.yml`), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji and password suggestions. Its pictures are kept with the run as `phone-pictures`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
+- `phone/helper` is a login page and a pretend password manager, and `phone/lib` is the Mozc engine for the virtual phone. Neither is in a release.
+- What only the real phone shows: Samsung's own keyboard buttons, the fold, the front screen, how typing feels, and real password managers.
 
-- If the Robolectric download is blocked, add `-ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2`.
-- `TypingTest` types on the real keyboard and saves pictures to `app/build/shots`. Look at them after changing how anything is drawn.
-- The tests don't run Mozc itself, only the messages to it, so check kanji on a phone.
-- `tools/phone_test.sh` types on a virtual phone. That needs `-Pabi=x86_64` and an x86_64 engine from `tools/build_mozc.sh`. Without hardware acceleration, Android 14 is slow and Android 17 never finishes starting.
+## Releasing
 
-## Release
 1. Set `VERSION` and `BUILD`, and add a heading at the top of `CHANGELOG.md`. The text under it becomes the release notes.
-2. Run the tests, then push `main`.
-3. When the user says so, run the Release workflow on `main`. It tests, signs, checks and publishes.
-4. Download the published APK and check its version, certificate and permissions. Obtainium gives it to the phone.
+2. Push `main` and wait until its Test has passed.
+3. Run the Release workflow on `main`. It signs with the `SIGNING_KEY` secret, checks the version, the key and that there are no permissions, and publishes.
 
 ## Where things are
+
 In `app/src/main/java/local/clikeyboard/`:
 - `Keyboard.kt` is the service, `Face.kt` draws the keys and reads touches, and `Layout.kt` has the keys.
 - `Words.kt` is English autocorrect. `Kana.kt` is Japanese without a dictionary, and `Mozc.kt` talks to the kanji engine.

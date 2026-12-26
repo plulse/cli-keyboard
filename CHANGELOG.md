@@ -1,3 +1,6 @@
+## 0.1.3 (build 4)
+- Suggestions from password managers now show in the top line. Before, they were drawn too low to be seen.
+
 ## 0.1.2 (build 3)
 The first release: an English and Japanese keyboard that looks like a terminal, with no permissions and no internet access.
 - English autocorrect, next words and Australian spelling. New words are learned on the phone only.

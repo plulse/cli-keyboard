@@ -16,10 +16,10 @@ New words are learned on the phone only, never in password or private boxes. Ope
 ## Building
 Needs the Android SDK and Java 17 or newer.
 
-    ./gradlew testDebugUnitTest assembleDebug
+    ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
 The tests type on the real keyboard at the Flip 7's size, and save pictures to `app/build/shots`.
-`tools/` has the scripts that build the word lists and the Mozc engine. `tools/phone_test.sh` types on a virtual phone.
+`tools/` has the scripts that build the word lists and the Mozc engine. `phone/test.py` types on a virtual phone, on GitHub.
 
 ## Releasing
 Change `VERSION`, add one to `BUILD`, add a heading to `CHANGELOG.md`, then run the Release workflow. It needs the `SIGNING_KEY` secret, which is `tar cz release.jks signing.properties | base64 -w0`. Keep a copy of that key safe, and never commit it: updates only install if they are signed with it.

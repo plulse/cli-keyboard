@@ -46,9 +46,12 @@ def shot(name):
     # From outside the phone, because its own screencap crashes on emulator 37.3.
     adb('emu', 'screenrecord', 'screenshot', str((SHOTS / f'{name}.png').absolute()), ok=False)
 def shown():
-    end = time.time() + 30
-    while 'mInputShown=true' not in sh('dumpsys input_method', ok=False):
-        if time.time() > end: raise AssertionError('the keyboard did not come up')
+    """Waits for the keyboard, and checks that it is where this test expects it."""
+    end = time.time() + 30; want = f'[0,{LINE - 54}]'
+    while True:
+        at = re.findall(r'type=ime\b.*?frame=(\[\d+,\d+\])\[\d+,\d+\] visible=true', sh('dumpsys window', ok=False))
+        if want in at: break
+        if time.time() > end: raise AssertionError(f'the keyboard should start at {want}, but is at {sorted(set(at))}. ' + sh('dumpsys window | grep -E "type=ime|type=navigationBars" | sort | uniq -c | head -8; dumpsys input_method | grep -E "mInputShown|mCurMethodId|mShowRequested" | head', ok=False))
         time.sleep(1)
     time.sleep(2)
 
@@ -66,7 +69,8 @@ def language(): sh(f'input swipe 350 {row(3)} 620 {row(3)} 150'); time.sleep(1)
 def install(apk, helper):
     """install it and choose it"""
     for a in (apk, helper): adb('install', '-r', a)
-    sh('settings put system screen_off_timeout 600000; settings put secure immersive_mode_confirmations confirmed')
+    # Android hides on-screen keyboards while a real one is connected, and a virtual phone has one.
+    sh('settings put secure show_ime_with_hard_keyboard 1; settings put system screen_off_timeout 600000; settings put secure immersive_mode_confirmations confirmed')
     sh(f'ime enable {APP}/.Keyboard; ime set {APP}/.Keyboard; settings put secure autofill_service {HELPER}/.Fill')
     assert APP in sh('settings get secure default_input_method'); assert HELPER in sh('settings get secure autofill_service')
     sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on')

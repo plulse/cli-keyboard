@@ -7,8 +7,7 @@ permissions:
 concurrency: release
 
 jobs:
-  # Each change is tested once. A release itself only changes text, VERSION and BUILD, so what counts is the
-  # last commit that changed anything else. Tests only run here if that one has not passed them on any branch.
+  # The same code is only tested once. Tests only run here if this code has not passed on any branch yet.
   tested:
     runs-on: ubuntu-24.04
     permissions:

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Prints the commit whose pass on GitHub covers the code that is here, or nothing if there is none.
-# Text, VERSION and BUILD don't count, so a pass still holds after a commit that only changed those.
-# A pass on any branch of this repository counts, because the same commit holds the same code.
+# Prints a commit that has the same code as here and passed the tests on GitHub, or nothing if there is none.
+# The code itself is compared, so the branch and how a commit got here don't matter. Text, VERSION and BUILD
+# don't count. It looks at the last 100 passes, and older code is simply tested again.
 # Needs the full history, and GH_TOKEN with permission to read actions.
 set -eu
-C=$(git log -1 --format=%H -- . ':(exclude,glob)**/*.md' ':!VERSION' ':!BUILD')
-for S in $(git rev-list --max-count=20 "$C..HEAD") $C; do
-  N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$S&event=push&status=success" --jq .total_count)
-  if [ "$N" -gt 0 ]; then echo "$S"; exit; fi
+PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?event=push&status=success&per_page=100" --jq '.workflow_runs[].head_sha')
+for C in $PASSED; do
+  git cat-file -e "$C^{commit}" 2>/dev/null || continue
+  if git diff --quiet "$C" HEAD -- ':/' ':(top,exclude,glob)**/*.md' ':(top,exclude)VERSION' ':(top,exclude)BUILD'; then echo "$C"; exit; fi
 done

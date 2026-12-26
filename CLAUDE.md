@@ -1,6 +1,6 @@
 # CLI Keyboard
 
-An English and Japanese Android keyboard in Kotlin, drawn by hand, for the owner's Galaxy Z Flip7 (Android 17, One UI 9). The README says what it does. CLI Launcher (`plulse/cli-launcher`) and CLI Desktop (`plulse/cli-desktop`) are its siblings, each built in its own session.
+An English and Japanese Android keyboard in Kotlin, drawn by hand, for the owner's Galaxy Z Flip7 (Android 17, One UI 9). The README says what it does. CLI Launcher (`plulse/cli-launcher`) and CLI Desktop (`plulse/cli-desktop`) are its siblings, all built in one project, with separate threads for each app.
 
 ## The same in all three apps
 

@@ -1,3 +1,11 @@
+## 0.2.0 (build 5)
+- Furigana: select or copy text with kanji, and its reading shows in the top line. Tap it to copy it. "CLI furigana" in the menu of selected text does the same in any app. It is a best guess, and names are often wrong.
+- Steel in the units and command tabs: `310ub40.4 6m` gives the weight, for beams, channels, angles, tube and flat bar.
+- `tap m12` gives the tapping drill, and `bolt m12` the spanner and hole. UNC and UNF threads work too, such as `tap 1/2 unc` and `bolt 1/2`.
+- In the note tab, `task order plate fri 2pm` makes a task in CLI Launcher. The due time needs CLI Launcher 1.17.0.
+- Long answers now show in full, in smaller lines.
+- A long note no longer hides its save button, and a size such as 3/4" is no longer read as 4 inches.
+
 ## 0.1.3 (build 4)
 - Suggestions from password managers now show in the top line. Before, the suggestion could not be seen, and the keyboard grew over the whole screen when one arrived.
 

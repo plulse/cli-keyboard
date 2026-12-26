@@ -38,6 +38,13 @@ class EngineTest {
     @Test fun kanaToKanji() {
         assertEquals("今日", first("きょう")); assertTrue(mozc.convert("かんじ").any { it.text == "漢字" })
     }
+    @Test fun smallAndVoicedKanaCanBeLeftOut() {
+        for ((typed, want) in mapOf("がつこう" to "学校", "きよう" to "今日", "ありかとう" to "ありがとう", "ちよつと" to "ちょっと", "にほんこ" to "日本語")) mozc.convert(typed).take(3).let { l -> assertTrue("$typed gives ${l.map { it.text }}", l.any { it.text == want && it.used == typed.length }) }
+        val part = mozc.convert("とうきようへいきました"); part.filter { it.text == "東京" }.forEach { assertEquals("only とうきよう is used", 5, it.used) }
+        assertTrue("${part.map { it.text }}", part.any { it.text == "東京" })
+        // What was typed in full still comes first.
+        assertEquals("後半", first("こうはん")); assertEquals("柿", mozc.convert("かき").first { it.text == "柿" }.text); assertTrue(mozc.convert("かき").take(5).none { it.text == "鍵" })
+    }
     @Test fun remembersWhatWasPicked() {
         val all = mozc.convert("こうじょう"); val other = all.drop(1).first { it.used == 5 && Furigana.has(it.text) }
         mozc.chosen(other); assertEquals(other.text, first("こうじょう"))

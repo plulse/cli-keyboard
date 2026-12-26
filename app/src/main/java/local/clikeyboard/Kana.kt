@@ -34,6 +34,10 @@ object Kana {
     /** The 小゛゜ key: the next form of a kana, or the same kana if it has only one. */
     fun turn(c: Char): Char = turn[c] ?: c
 
+    private val first: Map<Char, Char> = turns.flatMap { s -> s.map { it to s[0] } }.toMap()
+    /** Without small and voiced kana: きょう as きよう, and がっこう as かつこう. */
+    fun plain(s: String) = String(CharArray(s.length) { first[s[it]] ?: s[it] })
+
     fun katakana(s: String) = String(CharArray(s.length) { val c = s[it]; if (c in 'ぁ'..'ゖ') c + 0x60 else c })
 
     private const val FULL = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜"

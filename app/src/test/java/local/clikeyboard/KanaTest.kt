@@ -9,6 +9,7 @@ import java.time.LocalTime
 class KanaTest {
     @Test fun repeatedTaps() { assertEquals('い', Kana.again('あ', 'あ')); assertEquals('あ', Kana.again('あ', 'ぉ')); assertEquals('ん', Kana.again('わ', 'を')) }
     @Test fun turns() { assertEquals("っづつ", listOf('つ', 'っ', 'づ').map(Kana::turn).joinToString("")); assertEquals("ばぱは", listOf('は', 'ば', 'ぱ').map(Kana::turn).joinToString("")); assertEquals('ん', Kana.turn('ん')) }
+    @Test fun plain() = assertEquals("かつこう きよう はん つ ねこ", Kana.plain("がっこう きょう ぱん づ ねこ"))
     @Test fun widths() { assertEquals("ガッコウ", Kana.katakana("がっこう")); assertEquals("ｶﾞｯｺｳ", Kana.half("がっこう")); assertEquals("ﾊﾟﾝ", Kana.half("ぱん")); assertEquals("１２３ＡＢ", Kana.wide("123AB")); assertEquals("123", Kana.half("１２３")); assertEquals("ｶｰﾄﾞ｡", Kana.half("カード。")) }
     @Test fun dates() {
         val d = LocalDate.of(2026, 12, 25)

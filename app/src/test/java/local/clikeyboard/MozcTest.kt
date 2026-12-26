@@ -25,7 +25,7 @@ class MozcTest {
         val got = mozc.convert("きょうは")
         assertEquals(listOf("今日は", "京", "今日はいい"), got.map { it.text })
         assertEquals("京 covers only the first 3 kana", listOf(4, 3, 4), got.map { it.used })
-        assertEquals(listOf(1L, 17L, 5L, 3L), asked.map { Msg.number(it, 1) })
+        assertEquals(listOf(1L, 17L, 6L, 7L, 5L, 3L), asked.map { Msg.number(it, 1) })
         assertEquals("the session number is sent", 77L, Msg.number(asked.last(), 2))
         assertEquals("きょうは", Msg.bytes(Msg.bytes(asked.last(), 3)!!, 5)!!.decodeToString())
     }

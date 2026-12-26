@@ -59,6 +59,9 @@ class Mozc internal constructor(private val send: (ByteArray) -> ByteArray) : En
         session = 0; session = Msg.number(ask(CREATE_SESSION), 1) ?: 0L
         // Choices while typing, for a phone: きよう also finds きょう, and long readings also offer their first part.
         ask(SET_REQUEST) { put(9, Msg().put(2, true).put(4, FLICK_TO_HIRAGANA).put(8, false).put(9, true).put(10, true).put(14, 1)) }
+        // きよう for きょう has to be on in Mozc's own settings as well.
+        val config = Msg.bytes(ask(GET_CONFIG), 9) ?: ByteArray(0)
+        ask(SET_CONFIG) { put(5, config + Msg().put(65, true).bytes()) }
     }
 
     @Synchronized override fun convert(reading: String): List<Cand> {
@@ -77,7 +80,7 @@ class Mozc internal constructor(private val send: (ByteArray) -> ByteArray) : En
         Msg.read(Msg.bytes(out, 14) ?: return list) { f, _, b ->
             if (f == 2 && b != null) {
                 val text = Msg.bytes(b, 4)?.decodeToString().orEmpty(); val key = Msg.bytes(b, 3)?.decodeToString() ?: reading
-                val part = key.length < reading.length && reading.startsWith(key)
+                val part = key.length < reading.length && Kana.plain(reading).startsWith(Kana.plain(key))
                 if (text.isNotEmpty()) list += Cand(text, key, if (part) key.length else reading.length, Msg.number(b, 1)?.toInt() ?: -1, reading)
             }
         }
@@ -109,7 +112,7 @@ class Mozc internal constructor(private val send: (ByteArray) -> ByteArray) : En
     @Synchronized override fun forgetAll() { if (session == 0L) start(); ask(CLEAR_USER_HISTORY); ask(CLEAR_USER_PREDICTION); ask(SYNC_DATA) }
 
     companion object {
-        private const val CREATE_SESSION = 1; private const val SEND_KEY = 3; private const val SEND_COMMAND = 5; private const val SYNC_DATA = 8
+        private const val CREATE_SESSION = 1; private const val SEND_KEY = 3; private const val SEND_COMMAND = 5; private const val GET_CONFIG = 6; private const val SET_CONFIG = 7; private const val SYNC_DATA = 8
         private const val CLEAR_USER_HISTORY = 11; private const val CLEAR_USER_PREDICTION = 12; private const val SET_REQUEST = 17
         private const val SUBMIT_CANDIDATE = 7; private const val CONVERT_REVERSE = 8; private const val RESET_CONTEXT = 10
         private const val FLICK_TO_HIRAGANA = 13; private const val AS_IS = 1; private const val HIRAGANA = 1

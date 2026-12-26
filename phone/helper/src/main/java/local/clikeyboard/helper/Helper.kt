@@ -50,11 +50,14 @@ class Login : Activity() {
     }
 }
 
+/** Android adds names of its own to these, such as passwordAuto for the same box. */
+private val BOXES = setOf(View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_PASSWORD)
+
 /** A pretend password manager with one made-up login. */
 class Fill : AutofillService() {
     override fun onFillRequest(request: FillRequest, cancel: CancellationSignal, callback: FillCallback) {
         val found = HashMap<String, AutofillId>()
-        fun look(n: AssistStructure.ViewNode) { n.autofillHints?.forEach { h -> n.autofillId?.let { found[h] = it } }; for (i in 0 until n.childCount) look(n.getChildAt(i)) }
+        fun look(n: AssistStructure.ViewNode) { n.autofillHints?.forEach { h -> if (h in BOXES) n.autofillId?.let { found[h] = it } }; for (i in 0 until n.childCount) look(n.getChildAt(i)) }
         val page = request.fillContexts.last().structure
         for (i in 0 until page.windowNodeCount) look(page.getWindowNodeAt(i).rootViewNode)
         val spec = request.inlineSuggestionsRequest?.inlinePresentationSpecs?.firstOrNull()

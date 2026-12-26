@@ -41,8 +41,8 @@ Needs JDK 17 or newer and Android SDK 36, with `ANDROID_HOME` set.
 ## Releasing
 
 1. Set `VERSION` and `BUILD`, and add a heading at the top of `CHANGELOG.md`. The text under it becomes the release notes.
-2. Push `main` and wait until its Test has passed.
-3. Run the Release workflow on `main`. It takes about 2 minutes if the code has already passed, so check in after 3. It signs with the `SIGNING_KEY` secret, checks the version, the key and that there are no permissions, and publishes.
+2. Push `main`. Its Test has to have passed or still be running (`tools/tested.sh` says which).
+3. Run the Release workflow on `main`. It takes about 2.5 minutes if the code has already passed, so check in after 3. It builds while it waits for a test that is still running, or tests the code itself if nothing has, which takes up to 6, and publishes only if the tests pass. It signs with the `SIGNING_KEY` secret, checks the version, the key and that there are no permissions, and publishes.
 
 ## Where things are
 

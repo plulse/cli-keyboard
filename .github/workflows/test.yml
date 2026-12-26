@@ -33,8 +33,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          C=$(tools/tested.sh); echo "by=$C" >> "$GITHUB_OUTPUT"
-          [ -z "$C" ] || echo "::notice::This code has already passed, in $C."
+          # If it can't tell, the tests run. This run is itself one that is running, so only a pass counts.
+          T=$(tools/tested.sh) || T=
+          case "$T" in passed*) echo "by=${T#* }" >> "$GITHUB_OUTPUT"; echo "::notice::This code has already passed, in ${T#* }." ;; esac
   test:
     needs: tested
     if: needs.tested.outputs.by == ''

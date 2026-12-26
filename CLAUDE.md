@@ -2,9 +2,9 @@
 
 An English and Japanese Android keyboard in Kotlin, drawn by hand, for the owner's Galaxy Z Flip7 (Android 17, One UI 9). The README says what it does. CLI Launcher (`plulse/cli-launcher`) and CLI Desktop (`plulse/cli-desktop`) are its siblings, all built in one project, with separate threads for each app.
 
-## The same in all three apps
+## The same in all four apps
 
-CLI Launcher, CLI Desktop and CLI Keyboard carry this part word for word. Change it in `plulse/cli-launcher` first, then start a thread for each of the other two apps to copy it.
+CLI Launcher, CLI Desktop, CLI Keyboard and CLI Dictionary carry this part word for word. Change it in `plulse/cli-launcher` first, then start a thread for each of the other three apps to copy it.
 
 - **Pushing:** finished, tested commits go to `main` without asking. Push once per finished update, not after each step, and to one branch at a time, so that GitHub doesn't test the same code twice. Try things out on a separate branch. No pull requests unless asked, and never rewrite history or move a tag without asking.
 - **Versions:** up 0.1 for features, 0.0.1 for fixes. Nothing else.
@@ -17,7 +17,7 @@ CLI Launcher, CLI Desktop and CLI Keyboard carry this part word for word. Change
 - **Public repository:** never commit signing keys, real names, email addresses or real notes. Test data is made up.
 - **Keys:** the signing key stays the same for good, or installed copies can't update.
 - **Threads:** work happens in threads of the **CLI apps** project. Start a new thread for each app and batch of work, named after it, such as "Launcher 1.16: checklists on PC".
-- **Shared tables:** when numbers in `answers/` in `plulse/cli-launcher` are new or change, the owner checks them before the other two apps start to copy them.
+- **Shared tables:** when numbers in `answers/` in `plulse/cli-launcher` are new or change, the owner checks them before the other apps start to copy them.
 - **Shared notes file:** its rules are in `notes-format/` in `plulse/cli-launcher`. Change them there first.
 
 ## Always

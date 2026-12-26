@@ -28,4 +28,8 @@ The tests type on the real keyboard at the Flip 7's size, and save pictures to `
 Change `VERSION`, add one to `BUILD`, add a heading to `CHANGELOG.md`, then run the Release workflow. It needs the `SIGNING_KEY` secret, which is `tar cz release.jks signing.properties | base64 -w0`. Keep a copy of that key safe, and never commit it: updates only install if they are signed with it.
 
 ## Licences
-The word list `en.txt` is under CC BY-SA 4.0. Every source is listed in `app/src/main/assets/licences.txt`, which the app shows too.
+The code of this app is under the [MIT licence](LICENSE.md). Other people's parts keep their own licences, and MIT does not cover them:
+- the English word list, `en.txt`, is under CC BY-SA 4.0, and so is any changed version of it that you share
+- the word pairs, the Australian spelling, the emoji names, the Hack font, the Mozc engine and its dictionary, and Gradle's `gradlew` files
+
+Their licences are in `app/src/main/assets/licences.txt`, which the app shows too, and `gradlew` has its own at the top.

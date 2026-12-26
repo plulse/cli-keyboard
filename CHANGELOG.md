@@ -1,3 +1,8 @@
+## 0.2.1 (build 6)
+- Japanese: small and voiced kana can be left out, so がつこう finds 学校 without the 小゛゜ key.
+- A very long number, or thousands of brackets, no longer closes the keyboard.
+- The licences page names Kotlin and AndroidX too, and the app's own code is now under the MIT licence.
+
 ## 0.2.0 (build 5)
 - Furigana: select or copy text with kanji, and its reading shows in the top line. Tap it to copy it. "CLI furigana" in the menu of selected text does the same in any app. It is a best guess, and names are often wrong.
 - Steel in the units and command tabs: `310ub40.4 6m` gives the weight, for beams, channels, angles, tube and flat bar.

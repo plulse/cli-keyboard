@@ -13,7 +13,7 @@ import android.widget.OverScroller
 /** A scrolling list of things to put in the text: candidates, emoji, clips. Tap to choose, hold for the second action. */
 class Cells(c: Context) : View(c) {
     class Item(val text: String, val sub: String = "", val color: Int = Ink.GREEN)
-    private class Spot(val i: Int, val x: Float, val y: Float, val w: Float)
+    private class Spot(val i: Int, val x: Float, val y: Float, val w: Float, val size: Float = 0f)
 
     private var items = listOf<Item>(); private var across = 0; private var foot = listOf<String>()
     private var tap: (Int) -> Unit = {}; private var hold: (Int) -> Unit = {}; private var button: (String) -> Unit = {}
@@ -23,11 +23,14 @@ class Cells(c: Context) : View(c) {
     private var at = 0f
     private var pressed = -1
     private val u get() = minOf(width / 1080f, 3f * resources.displayMetrics.density / 2.625f)
-    private val row get() = 124 * u
+    /** Every item is a picture of a few lines, with its name under it. */
+    private var pictures = false
+    private val row get() = (if (pictures) 286 else 124) * u
     private val footTall get() = if (foot.isEmpty()) 0f else 124 * u
 
     /** [across] cells to a row, or 0 to fit each to its text. */
-    fun show(items: List<Item>, across: Int, foot: List<String> = emptyList(), keepPlace: Boolean = false, button: (String) -> Unit = {}, hold: (Int) -> Unit = {}, tap: (Int) -> Unit) {
+    fun show(items: List<Item>, across: Int, foot: List<String> = emptyList(), keepPlace: Boolean = false, button: (String) -> Unit = {}, hold: (Int) -> Unit = {}, pictures: Boolean = false, tap: (Int) -> Unit) {
+        this.pictures = pictures
         this.items = items; this.across = across; this.foot = foot; this.tap = tap; this.hold = hold; this.button = button
         scroll.forceFinished(true); if (!keepPlace) at = 0f
         place(); invalidate()
@@ -38,7 +41,7 @@ class Cells(c: Context) : View(c) {
         if (width == 0) return
         p.typeface = Ink.font(context)
         val out = ArrayList<Spot>(items.size); var x = 0f; var y = 0f
-        if (across > 0) { val w = width / across.toFloat(); items.indices.forEach { out += Spot(it, it % across * w, it / across * row, w) }; y = (items.size + across - 1) / across * row }
+        if (across > 0) { val w = width / across.toFloat(); items.indices.forEach { out += Spot(it, it % across * w, it / across * row, w, if (pictures) fit(items[it].text, w) else 0f) }; y = (items.size + across - 1) / across * row }
         else {
             var line = 0
             fun finish() { val spare = (width - x) / (out.size - line).coerceAtLeast(1); if (x > width * .6f) for (n in line until out.size) out[n] = out[n].let { Spot(it.i, it.x + spare * (n - line), it.y, it.w + spare) }; line = out.size; x = 0f; y += row }
@@ -46,6 +49,19 @@ class Cells(c: Context) : View(c) {
             if (items.isNotEmpty()) finish()
         }
         spots = out; tall = y; at = at.coerceIn(0f, most)
+    }
+    /** The largest text size at which every line of a picture fits a cell [w] wide. */
+    private fun fit(t: String, w: Float): Float {
+        val lines = t.split('\n'); p.textSize = 100f
+        return minOf(100 * (w - 36 * u) / lines.maxOf { p.measureText(it) }, 100 * (row - 62 * u) / (lines.size * p.fontSpacing), 52 * u)
+    }
+    /** All lines start at the same place, as they will in the text. */
+    private fun picture(c: Canvas, s: Spot, y: Float) {
+        val it = items[s.i]; val lines = it.text.split('\n')
+        p.textSize = s.size; p.color = it.color; p.textAlign = Paint.Align.LEFT
+        val x = s.x + (s.w - lines.maxOf { l -> p.measureText(l) }) / 2; val top = y + 14 * u + (row - 62 * u - lines.size * p.fontSpacing) / 2 - p.ascent()
+        lines.forEachIndexed { i, l -> c.drawText(l, x, top + i * p.fontSpacing, p) }
+        p.textSize = 24 * u; p.color = Ink.DIM; p.textAlign = Paint.Align.CENTER; c.drawText(it.sub, s.x + s.w / 2, y + row - 20 * u, p)
     }
     private val most get() = (tall - (height - footTall)).coerceAtLeast(0f)
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = place()
@@ -61,6 +77,7 @@ class Cells(c: Context) : View(c) {
             c.drawRect(s.x + 4 * u, y + 4 * u, s.x + s.w - 4 * u, y + row - 4 * u, p)
             p.style = Paint.Style.FILL; p.typeface = Ink.font(context)
             if (s.i == pressed) { p.color = Ink.DARK; c.drawRect(s.x + 4 * u, y + 4 * u, s.x + s.w - 4 * u, y + row - 4 * u, p) }
+            if (pictures) { picture(c, s, y); continue }
             p.textSize = size(it.text); p.color = it.color
             val t = TextUtils.ellipsize(it.text.replace('\n', '⏎'), p, s.w - 30 * u, TextUtils.TruncateAt.END).toString()
             val mid = y + row / 2 + if (it.sub.isEmpty()) 0f else 14 * u

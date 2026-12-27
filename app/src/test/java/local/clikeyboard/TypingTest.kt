@@ -181,6 +181,32 @@ class TypingTest {
 
     @Test fun shortcuts() { Store.of(app).shortcuts = mapOf(";addr" to "1 Test St"); type("a "); key("n", dy = 90f); type("addr "); assertEquals("A 1 Test St ", text) }
     @Test fun emojiPanel() { tab(4); shot("6-emoji"); touch(300f, 50f); type("cat"); shot("7-emoji-find"); touch(1000f, 50f); assertTrue(text, text.isNotEmpty()) }
+    @Test fun pictures() {
+        fun cells(x: Float, y: Float) { val c = find<Cells>(view)!!; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(clock, clock, a, x, y, 0).let { c.onTouchEvent(it); it.recycle() }; pass(400); lay() }
+        fun foot(i: Int, of: Int) = cells((i + .5f) * 1080 / of, find<Cells>(view)!!.height - 60f)
+        val heart = Keyboard.pictures[0].second
+        tab(4); foot(1, 6); shot("20-art"); assertEquals("tap to type, del takes it out", line())
+        cells(100f, 100f); assertEquals("nothing is added to an empty box", heart, text); foot(3, 5); assertEquals("del takes all of it out", "", text)
+        box.setText("hi"); box.setSelection(2); cells(100f, 100f); assertEquals("it starts on its own line", "hi\n$heart", text); foot(3, 5); assertEquals("hi", text)
+        cells(100f, 100f); foot(2, 5); type("a"); key("del"); key("del"); assertTrue("after typing, del takes one thing", text.length > heart.length - 5 && text != "hi\n$heart")
+        board.tab(4); foot(1, 5); shot("21-faces"); foot(0, 6); shot("6-emoji"); foot(1, 6)
+        val c = find<Cells>(view)!!; repeat(5) { n ->
+            var y = 600f; fun move(a: Int) { MotionEvent.obtain(clock, clock + 9000, a, 500f, y, 0).let { c.onTouchEvent(it); it.recycle() } }
+            move(MotionEvent.ACTION_DOWN); repeat(6) { y -= 90; move(MotionEvent.ACTION_MOVE) }; move(MotionEvent.ACTION_CANCEL); lay(); shot("22-art-$n")
+        }
+        open(InputType.TYPE_NULL, "com.termux"); tab(4); cells(100f, 100f); assertEquals("a terminal would run every line", "", text)
+    }
+    /** Rows of the same number of emoji line up in any font. No line starts or ends with a space, as chat apps cut those off. */
+    @Test fun picturesHoldTogether() {
+        assertEquals("names are different", Keyboard.pictures.size, Keyboard.pictures.map { it.first }.toSet().size)
+        for ((name, art) in Keyboard.pictures) {
+            val lines = art.split('\n'); assertTrue(name, lines.size in 2..9 && lines.all { it.isNotEmpty() && it == it.trim() })
+            if (name in setOf("rabbit", "kitten", "bear", "dance", "birthday")) continue
+            val wide = lines.map { it.codePointCount(0, it.length) }
+            assertTrue("$name: $wide", wide.toSet().size == 1 && wide[0] <= 9)
+            assertTrue("$name has something that is not always an emoji", art.codePoints().allMatch { it == 10 || Character.isEmojiPresentation(it) })
+        }
+    }
     @Test fun clipPanel() { Store.of(app).clips = listOf("first", "second\nline"); tab(1); shot("8-clip") }
     @Test fun backupComesBack() { val s = Store.of(app); s.learn("hey", "plulse", true, 3); s.shortcuts = mapOf(";a" to "b"); val b = s.backup(); s.forgetAll(); s.shortcuts = emptyMap(); assertTrue(s.restore(b)); assertEquals(3, s.words["plulse"]); assertEquals("b", s.shortcuts[";a"]); assertTrue(!s.restore("{}")) }
 }

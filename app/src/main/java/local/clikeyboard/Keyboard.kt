@@ -63,6 +63,8 @@ open class Keyboard : InputMethodService(), Hands {
     private var offer: Offer? = null
     private var asTyped = false
     private var undo: Triple<String, String, String>? = null
+    /** The picture just put in. Del takes all of it out again, until something else is typed. */
+    private var placed: String? = null
     // Japanese: the kana so far.
     private val kana = StringBuilder()
     private var cands = listOf<Cand>()
@@ -162,7 +164,7 @@ open class Keyboard : InputMethodService(), Hands {
         super.onFinishInputView(finishing); reset(); store.save(); clearFill()
         if (picked) { picked = false; val e = engine; thread { e?.save() } }
     }
-    private fun reset() { taps.clear(); kana.clear(); cands = emptyList(); pick = -1; offer = null; prev = null; asTyped = false; undo = null; full = false }
+    private fun reset() { taps.clear(); kana.clear(); cands = emptyList(); pick = -1; offer = null; prev = null; asTyped = false; undo = null; placed = null; full = false }
 
     /** If the person moves the cursor out of the word, the word is finished as it stands. */
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) {
@@ -211,7 +213,7 @@ open class Keyboard : InputMethodService(), Hands {
     // Typing.
 
     override fun letter(s: String, x: Float, y: Float) {
-        val c = s[0]; hush()
+        val c = s[0]; hush(); placed = null
         if (capturing) { own.append(s); afterLetter(); refresh(); return }
         if (ctrl) { sendCtrl(c); return }
         if (raw || plain) { currentInputConnection?.commitText(s, 1); afterLetter(); refresh(); return }
@@ -245,7 +247,7 @@ open class Keyboard : InputMethodService(), Hands {
     private fun afterLetter() { if (shift == 1) shift = 0 }
 
     override fun symbol(s: String) {
-        hush()
+        hush(); placed = null
         if (capturing) { own.append(s); refresh(); return }
         if (ctrl && s.length == 1) { sendCtrl(s[0]); return }
         val accent = s[0].isLetter()
@@ -279,7 +281,7 @@ open class Keyboard : InputMethodService(), Hands {
     private fun work(): Offer? = english?.offer(taps, prev)
 
     override fun press(act: Do) {
-        hush()
+        hush(); if (act != Do.DEL) placed = null
         when (act) {
             Do.SHIFT -> { val now = SystemClock.uptimeMillis(); shift = if (shift == 0) 1 else if (shift == 1 && now - shiftTime < 350) 2 else 0; shiftTime = now; refresh() }
             Do.SYM -> { symbols = true; refresh() }
@@ -363,6 +365,10 @@ open class Keyboard : InputMethodService(), Hands {
     private fun del() {
         if (capturing) { if (own.isNotEmpty()) own.setLength(own.length - Character.charCount(own.codePointBefore(own.length))); refresh(); return }
         val ic = currentInputConnection ?: return
+        placed?.let { p ->
+            placed = null
+            if (ic.getSelectedText(0).isNullOrEmpty() && ic.getTextBeforeCursor(p.length, 0)?.toString() == p) { ic.deleteSurroundingText(p.length, 0); prev = null; autoShift(); refresh(); return }
+        }
         undo?.let { (typed, fix, then) ->
             undo = null
             if (ic.getTextBeforeCursor(fix.length + then.length, 0)?.toString() == fix + then) {
@@ -390,7 +396,7 @@ open class Keyboard : InputMethodService(), Hands {
         prev = null; autoShift(); refresh()
     }
     override fun deleteWords(n: Int) {
-        hush()
+        hush(); placed = null
         if (capturing) { repeat(n) { own.setLength(own.trimEnd().dropLastWhile { it != ' ' }.length) }; refresh(); return }
         val ic = currentInputConnection ?: return
         undo = null
@@ -513,8 +519,18 @@ open class Keyboard : InputMethodService(), Hands {
         val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, task ?: s).setComponent(ComponentName("local.clilauncher", "local.clilauncher." + if (task != null) "ShareTask" else "ShareNote")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { startActivity(i) }.isSuccess) { own.clear(); tab = Tab.TYPE; refresh() } else Toast.makeText(this, "CLI Launcher isn't installed", Toast.LENGTH_SHORT).show()
     }
-    private fun putEmoji(e: String) { currentInputConnection?.commitText(e, 1); if (e.length < 12 && e !in Emoji.KAOMOJI && !secret) store.emoji = listOf(e) + (store.emoji - e) }
-    private var faces = false
+    private fun putEmoji(e: String) { placed = null; currentInputConnection?.commitText(e, 1); if (e.length < 12 && e !in Emoji.KAOMOJI && !secret) store.emoji = listOf(e) + (store.emoji - e) }
+    /** Puts in a picture. It starts on a line of its own, or its first row would sit further along than the rest. */
+    private fun putPicture(p: String) {
+        if (isTerminal) { Toast.makeText(this, "Not in a terminal: it would run every line", Toast.LENGTH_SHORT).show(); return }
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(1, 0)
+        val all = if (before.isNullOrEmpty() || before.last() == '\n') p else "\n" + p
+        ic.commitText(all, 1); placed = all; undo = null
+    }
+    /** What the emoji tab shows. */
+    private enum class Page(val label: String) { EMOJI("emoji"), FACES("(^_^)"), ART("art") }
+    private var page = Page.EMOJI
 
     override fun pick(i: Int) {
         when {
@@ -547,10 +563,11 @@ open class Keyboard : InputMethodService(), Hands {
         f.shift = shift; f.ctrl = ctrl; f.japanese = japanese; f.tab = tab.ordinal
         f.tabs = Tab.entries.map { if (it == Tab.TYPE) (if (japanese) "ja" else "en") else it.label }
         val left = ArrayList<Bit>(); val right = ArrayList<Bit>()
-        f.sign = tab.sign; f.caret = tab == Tab.TYPE || capturing
+        f.sign = if (tab == Tab.EMOJI && !finding && page == Page.ART) "art>" else tab.sign; f.caret = tab == Tab.TYPE || capturing
         when {
             tab == Tab.CLIP -> left += Bit("tap to paste, hold to delete", Ink.DIM)
             tab == Tab.TEXT -> left += Bit("your shortcuts", Ink.DIM)
+            tab == Tab.EMOJI && !finding && page == Page.ART -> left += Bit("tap to type, del takes it out", Ink.DIM)
             tab == Tab.EMOJI && !finding -> left += Bit("tap here to search", Ink.DIM, Bit.FIND)
             capturing -> {
                 val a = if (tab == Tab.UNITS || tab == Tab.CMD) answer() else null
@@ -597,23 +614,27 @@ open class Keyboard : InputMethodService(), Hands {
 
     private fun panel() {
         val bottom = listOf("abc", "del", "enter")
-        val press = { b: String -> when (b) { "del" -> del(); "enter" -> enter(); "abc" -> tab(0); "find" -> { finding = true; refresh() }; "(^_^)", "emoji" -> { faces = !faces; refresh() }
-            "clear all" -> { store.clips = emptyList(); refresh() }; "edit" -> startActivity(Intent(this, Settings::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); else -> {} } }
+        val press: (String) -> Unit = { b -> when (b) { "del" -> del(); "enter" -> enter(); "abc" -> tab(0); "find" -> { finding = true; refresh() }; 
+            "clear all" -> { store.clips = emptyList(); refresh() }; "edit" -> startActivity(Intent(this, Settings::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); else -> Page.entries.firstOrNull { it.label == b }?.let { page = it; refresh() } } }
         val was = cells.visibility == View.VISIBLE
         when {
             full && kana.isNotEmpty() -> cells.show(cands.map { Cells.Item(it.text, ruby(it)) }, 0) { i -> commitKana(i); refresh() }
             tab == Tab.CLIP -> { val l = store.clips; cells.show(l.map { Cells.Item(it) }, 1, listOf("clear all") + bottom, was, press, { i -> store.clips = store.clips - l[i]; refresh() }) { i -> currentInputConnection?.commitText(l[i], 1) } }
             tab == Tab.TEXT -> { val l = store.shortcuts.entries.toList(); cells.show(l.map { Cells.Item(it.value, it.key) }, 1, listOf("edit") + bottom, was, press) { i -> currentInputConnection?.commitText(l[i].value, 1) } }
             tab == Tab.EMOJI && !finding -> {
-                if (faces) cells.show(Emoji.KAOMOJI.map { Cells.Item(it) }, 3, listOf("emoji", "find") + bottom, was && shownFaces, press) { i -> putEmoji(Emoji.KAOMOJI[i]) }
-                else { val l = shownEmoji(was && !shownFaces); cells.show(l.map { Cells.Item(it) }, 8, listOf("(^_^)", "find") + bottom, was && !shownFaces, press) { i -> putEmoji(l[i]) } }
-                shownFaces = faces
+                val keep = was && shownPage == page; val others = Page.entries.filter { it != page }.map { it.label }
+                when (page) {
+                    Page.EMOJI -> { val l = shownEmoji(keep); cells.show(l.map { Cells.Item(it) }, 8, others + "find" + bottom, keep, press) { i -> putEmoji(l[i]) } }
+                    Page.FACES -> cells.show(Emoji.KAOMOJI.map { Cells.Item(it) }, 3, others + "find" + bottom, keep, press) { i -> putEmoji(Emoji.KAOMOJI[i]) }
+                    Page.ART -> cells.show(pictures.map { Cells.Item(it.second, it.first) }, 4, others + bottom, keep, press, pictures = true) { i -> putPicture(pictures[i].second) }
+                }
+                shownPage = page
             }
             else -> { cells.visibility = View.GONE; face.covered = false; return }
         }
         cells.visibility = View.VISIBLE; face.covered = true
     }
-    private var shownFaces = false
+    private var shownPage: Page? = null
     private var emojiList = listOf<String>()
     private fun shownEmoji(keep: Boolean): List<String> { if (!keep || emojiList.isEmpty()) emojiList = store.emoji.take(24).let { r -> r + (emoji?.list ?: emptyList()) }; return emojiList }
 
@@ -661,11 +682,13 @@ open class Keyboard : InputMethodService(), Hands {
         val CODE = setOf("local.clilauncher", "com.foxdebug.acode", "com.foxdebug.acodefree", "io.spck", "com.rhmsoft.edit", "com.aor.droidedit", "com.termux.styling", "io.github.rosemoe.sora.app", "com.itsaky.androidide")
         @Volatile var english: English? = null
         @Volatile var emoji: Emoji? = null
+        @Volatile var pictures = listOf<Pair<String, String>>()
         @Volatile var engine: Engine? = null
         private var tried = false
         @Synchronized fun ready(c: android.content.Context) {
             if (english == null) english = English(c.assets.open("en.txt"), c.assets.open("en2.txt"))
             if (emoji == null) emoji = android.graphics.Paint().let { p -> Emoji(c.assets.open("emoji.txt"), p::hasGlyph) }
+            if (pictures.isEmpty()) pictures = Emoji.pictures(c.assets.open("pictures.txt"))
             kanji(c)
         }
         /** Loads only the kanji engine, or waits for it. */

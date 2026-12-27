@@ -18,6 +18,8 @@ class Emoji(from: InputStream, canDraw: (String) -> Boolean = { true }) {
         }.sortedBy { it.second }.map { it.first }
     }
     companion object {
+        /** The pictures of pictures.txt, each with its name. A blank line ends one. */
+        fun pictures(from: InputStream): List<Pair<String, String>> = from.bufferedReader().use { it.readText() }.trim('\n').split("\n\n").map { it.substringBefore('\n').removePrefix("# ") to it.substringAfter('\n') }
         val KAOMOJI = listOf("(^_^)", "(^^)", "(^o^)", "(≧▽≦)", "(*^▽^*)", "ヽ(´▽`)/", "\\(^o^)/", "(´∀｀)", "( ´ ▽ ` )", "(◕‿◕)", "(｡•̀ᴗ-)✧", "(^_-)", "(・∀・)", "(*´ω｀*)", "(´・ω・`)", "( ˘ω˘ )", "(；ω；)", "(T_T)", "(;_;)", "(╥﹏╥)",
             "orz", "m(_ _)m", "(>_<)", "(-_-)", "(-_-;)", "(^_^;)", "(；・∀・)", "(°_°)", "(・_・)", "(o_O)", "(⊙_⊙)", "Σ(ﾟДﾟ)", "(#ﾟДﾟ)", "(╬ Ò﹏Ó)", "(╯°□°)╯︵ ┻━┻", "┬─┬ノ( º _ ºノ)", "¯\\_(ツ)_/¯", "(ง'̀-'́)ง", "(ᵔᴥᵔ)", "ʕ•ᴥ•ʔ", "(=^・ω・^=)", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "(⌐■_■)", "(・・?", "( ・∇・)", "(´-ω-`)", "_(:3」∠)_", "♪(´▽｀)", "(*_*)", "(+_+)", "zzz(-_-)")
     }

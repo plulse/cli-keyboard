@@ -1,3 +1,8 @@
+## 0.3.0 (build 7)
+- Pictures: `art` in the emoji tab has 49 pictures made of text and emoji, such as a rabbit holding a sign, a cat hug, a bouquet and a big OK. A tap types the whole picture, and del straight after takes all of it out.
+- They are ordinary text, so the words in them can be changed after typing. Some can look a little crooked in an app with a different font.
+- In a terminal app the pictures are not typed, because each line would run as a command.
+
 ## 0.2.1 (build 6)
 - Japanese: small and voiced kana can be left out, so がつこう finds 学校 without the 小゛゜ key.
 - A very long number, or thousands of brackets, no longer closes the keyboard.

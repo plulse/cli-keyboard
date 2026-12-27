@@ -423,6 +423,12 @@ and Australian word list.  It is under the following copyright:
 Build Date: Mon Dec  7 20:19:31 EST 2020
 Wordlist Command: mk-list --accents=strip en_AU 60
 
+EMOJI PICTURES: pictures.txt
+Eleven pictures were made for this app: thank you, congrats, good luck, apology, 100, hi, ok, no, sad, penguin and beer.
+The others are not the work of this app's author, and the MIT licence of this app does not cover them. They are well-known text pictures that people have copied and changed for years. Most have no known maker and no stated licence. They were found on Know Your Meme, Emoji Combos, Copy Paste Dump and in a public list of meme templates. If one is yours and you want it named or taken out, open an issue at github.com/plulse/cli-keyboard.
+
+The rabbit with a sign is also in sign-bunny by Ryan Bahniuk, under the MIT licence.
+
 EMOJI NAMES: emojibase
 MIT License
 

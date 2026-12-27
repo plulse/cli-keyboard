@@ -3,6 +3,7 @@ package local.clikeyboard
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.TextUtils
 import android.text.TextPaint
 import android.view.GestureDetector
@@ -50,18 +51,19 @@ class Cells(c: Context) : View(c) {
         }
         spots = out; tall = y; at = at.coerceIn(0f, most)
     }
-    /** The largest text size at which every line of a picture fits a cell [w] wide. */
+    /** Pictures are in the phone's own font, as most of them are made for one, and it is what a chat app shows them in.
+     *  This is the largest text size at which every line of a picture fits a cell [w] wide. */
     private fun fit(t: String, w: Float): Float {
-        val lines = t.split('\n'); p.textSize = 100f
+        val lines = t.split('\n'); p.typeface = Typeface.DEFAULT; p.textSize = 100f
         return minOf(100 * (w - 36 * u) / lines.maxOf { p.measureText(it) }, 100 * (row - 62 * u) / (lines.size * p.fontSpacing), 52 * u)
     }
     /** All lines start at the same place, as they will in the text. */
     private fun picture(c: Canvas, s: Spot, y: Float) {
         val it = items[s.i]; val lines = it.text.split('\n')
-        p.textSize = s.size; p.color = it.color; p.textAlign = Paint.Align.LEFT
+        p.typeface = Typeface.DEFAULT; p.textSize = s.size; p.color = it.color; p.textAlign = Paint.Align.LEFT
         val x = s.x + (s.w - lines.maxOf { l -> p.measureText(l) }) / 2; val top = y + 14 * u + (row - 62 * u - lines.size * p.fontSpacing) / 2 - p.ascent()
         lines.forEachIndexed { i, l -> c.drawText(l, x, top + i * p.fontSpacing, p) }
-        p.textSize = 24 * u; p.color = Ink.DIM; p.textAlign = Paint.Align.CENTER; c.drawText(it.sub, s.x + s.w / 2, y + row - 20 * u, p)
+        p.typeface = Ink.font(context); p.textSize = 24 * u; p.color = Ink.DIM; p.textAlign = Paint.Align.CENTER; c.drawText(it.sub, s.x + s.w / 2, y + row - 20 * u, p)
     }
     private val most get() = (tall - (height - footTall)).coerceAtLeast(0f)
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = place()

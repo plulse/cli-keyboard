@@ -18,8 +18,9 @@ class Emoji(from: InputStream, canDraw: (String) -> Boolean = { true }) {
         }.sortedBy { it.second }.map { it.first }
     }
     companion object {
-        /** The pictures of pictures.txt, each with its name. A blank line ends one. */
-        fun pictures(from: InputStream): List<Pair<String, String>> = from.bufferedReader().use { it.readText() }.trim('\n').split("\n\n").map { it.substringBefore('\n').removePrefix("# ") to it.substringAfter('\n') }
+        /** The pictures of pictures.txt, each with its name. A blank line ends one.
+         *  Chat apps cut off spaces at the start of a message, so a first line that starts with some gets a character of no width before them. */
+        fun pictures(from: InputStream): List<Pair<String, String>> = from.bufferedReader().use { it.readText() }.trim('\n').split("\n\n").map { it.substringBefore('\n').removePrefix("# ") to it.substringAfter('\n').let { p -> if (p[0].isWhitespace()) "\u200b" + p else p } }
         val KAOMOJI = listOf("(^_^)", "(^^)", "(^o^)", "(≧▽≦)", "(*^▽^*)", "ヽ(´▽`)/", "\\(^o^)/", "(´∀｀)", "( ´ ▽ ` )", "(◕‿◕)", "(｡•̀ᴗ-)✧", "(^_-)", "(・∀・)", "(*´ω｀*)", "(´・ω・`)", "( ˘ω˘ )", "(；ω；)", "(T_T)", "(;_;)", "(╥﹏╥)",
             "orz", "m(_ _)m", "(>_<)", "(-_-)", "(-_-;)", "(^_^;)", "(；・∀・)", "(°_°)", "(・_・)", "(o_O)", "(⊙_⊙)", "Σ(ﾟДﾟ)", "(#ﾟДﾟ)", "(╬ Ò﹏Ó)", "(╯°□°)╯︵ ┻━┻", "┬─┬ノ( º _ ºノ)", "¯\\_(ツ)_/¯", "(ง'̀-'́)ง", "(ᵔᴥᵔ)", "ʕ•ᴥ•ʔ", "(=^・ω・^=)", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "(⌐■_■)", "(・・?", "( ・∇・)", "(´-ω-`)", "_(:3」∠)_", "♪(´▽｀)", "(*_*)", "(+_+)", "zzz(-_-)")
     }

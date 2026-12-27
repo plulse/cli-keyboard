@@ -90,6 +90,10 @@ def tabs():
     y = 2520 - STRIP - 48
     tap(1080 * 4.5 // 7, y); time.sleep(1); shot('emoji'); tap(140, row(0) + 60); time.sleep(1)
     now = see('Hello 今日')[0]; assert now.strip() != 'Hello 今日', f'no emoji went in: {now}'
+    # The "art" button, the first picture, and del to take all of it out again.
+    before = now; tap(270, row(3)); time.sleep(1); shot('art'); tap(135, row(0) + 60); time.sleep(1); shot('picture')
+    now = see('Hello 今日')[0]; assert 'THANKS' in now and now.startswith(before), f'no picture went in: {now}'
+    tap(756, row(3)); time.sleep(1); now = see('Hello 今日')[0]; assert now == before, f'del left some of the picture: {now}'
     tap(77, y)
 
 def furigana():

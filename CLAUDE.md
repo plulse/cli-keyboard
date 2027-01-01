@@ -1,10 +1,10 @@
 # CLI Keyboard
 
-An English and Japanese Android keyboard in Kotlin, drawn by hand, for the owner's Galaxy Z Flip7 (Android 17, One UI 9). The README says what it does. CLI Launcher (`plulse/cli-launcher`), CLI Desktop (`plulse/cli-desktop`), CLI Dictionary (`plulse/cli-dictionary`) and CLI GIFs (`plulse/cli-gifs`) are its siblings, all built in one project, with separate threads for each app.
+An English and Japanese Android keyboard in Kotlin, drawn by hand, for the owner's Galaxy Z Flip7 (Android 17, One UI 9). The README says what it does. CLI Launcher (`plulse/cli-launcher`), CLI Desktop (`plulse/cli-desktop`), CLI Dictionary (`plulse/cli-dictionary`), CLI GIFs (`plulse/cli-gifs`) and CLI Touch (`plulse/cli-touch`) are its siblings, all built in one project, with separate threads for each app.
 
-## The same in all five apps
+## The same in all six apps
 
-CLI Launcher, CLI Desktop, CLI Keyboard, CLI Dictionary and CLI GIFs carry this part word for word. Change it in `plulse/cli-launcher` first, then start a thread for each of the other four apps to copy it.
+CLI Launcher, CLI Desktop, CLI Keyboard, CLI Dictionary, CLI GIFs and CLI Touch carry this part word for word. Change it in `plulse/cli-launcher` first, then start a thread for each of the other five apps to copy it.
 
 - **Pushing:** finished, tested commits go to `main` without asking. Push once per finished update, not after each step, and to one branch at a time, so that GitHub doesn't test the same code twice. Try things out on a separate branch. No pull requests unless asked, and never rewrite history or move a tag without asking.
 - **Versions:** up 0.1 for features, 0.0.1 for fixes. Nothing else.

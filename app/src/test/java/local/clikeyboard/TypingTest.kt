@@ -296,6 +296,23 @@ class TypingTest {
         online("content://local.cligifs.files/Blue_spin.gif") { board.onStartInput(i, false); board.onStartInputView(i, false); settle(); assertTrue(put.isEmpty()) }
         settle(); assertEquals(1, put.size); assertEquals("and it is not offered again", "", line().filter { it == '[' })
     }
+    /** The box of a chat that refuses a GIF [times] times, each after [slow] ms. */
+    private fun refuses(times: Int, slow: Long = 0) {
+        var n = 0; val to = board.line!!
+        board.line = object : android.view.inputmethod.InputConnectionWrapper(to, false) { override fun commitContent(c: android.view.inputmethod.InputContentInfo, flags: Int, o: android.os.Bundle?): Boolean { org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(slow)); asked++; return n++ >= times && super.commitContent(c, flags, o) } }
+    }
+    private var asked = 0
+    private fun back(times: Int, slow: Long = 0) {
+        gifs("happy ball.gif"); chat(); asked = 0
+        online("content://local.cligifs.files/Blue_spin.gif"); while (started() != null) {}; refuses(times, slow); board.onStartInput(info, false); board.onStartInputView(info, false); repeat(20) { settle() }
+        assertEquals("no share menu", null, started())
+    }
+    @Test fun gifForABoxThatIsNotReady() { back(3); assertEquals(1, put.size); assertEquals(4, asked); assertTrue("put the GIF in" !in line()) }
+    @Test fun gifThatIsNeverTaken() {
+        back(99); assertEquals(10, asked); assertTrue(line(), "put the GIF in" in line()); shot("31-gif-refused")
+        touch(950f, 50f); assertEquals("a tap opens the share menu", "android.intent.action.CHOOSER", started()!!.action); assertTrue("put the GIF in" !in line())
+    }
+    @Test fun gifIsNotSentTwiceToASlowApp() { back(1, 2000); assertEquals(1, asked); assertTrue(line(), "put the GIF in" in line()) }
     @Test fun gifForAnotherBoxWaitsForATap() {
         gifs("happy ball.gif"); chat(); online("content://local.cligifs.files/Blue_spin.gif"); chat("other.app"); settle(); assertTrue(put.isEmpty()); assertTrue(line(), "put the GIF in" in line()); shot("30-gif-waits")
         touch(950f, 50f); assertEquals(1, put.size); assertTrue("put the GIF in" !in line())

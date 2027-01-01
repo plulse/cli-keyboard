@@ -114,22 +114,25 @@ def passwords():
     asked = sh('logcat -d -s KeyboardTest', ok=False); assert 'the keyboard asked' in asked, f'the password manager says: {asked}'
     tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
 
-def gifs():
-    """GIFs from a folder, from CLI GIFs, and through the share menu"""
+EMOJI = (1080 * 9 // 14, 2520 - STRIP - 48)
+def online():
+    """a GIF from CLI GIFs goes into a box that takes GIFs, and to the share menu from one that doesn't"""
+    _, x, y = see('gif box'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(400, row(3)); time.sleep(1); shot('gif-no-folder')
+    tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 1: image/gif 43'); shown(); shot('gif-online')
+    _, x, y = see('Hello'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
+    now = sh('dumpsys activity activities | grep -i resumed', ok=False); assert 'Chooser' in now, f'the share menu did not open: {now}'
+    sh('input keyevent 4'); see('gif 1')
+
+def folder():
+    """a folder is chosen, and a GIF from it is sent"""
     one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
     sh('mkdir -p /sdcard/Pictures/GIFs'); adb('push', str(one), '/sdcard/Pictures/GIFs/happy ball.gif')
-    emoji = (1080 * 4.5 // 7, 2520 - STRIP - 48)
-    _, x, y = see('gif box'); tap(x, y); shown(); tap(*emoji); time.sleep(1); tap(400, row(3)); time.sleep(1); shot('gif-no-folder')
+    _, x, y = see('gif 1'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1)
     # Android's own folder picker, which opens in Pictures.
-    tap(400, row(0)); _, x, y = see('GIFs'); tap(x, y); time.sleep(2); shot('gif-choosing')
+    tap(400, row(0)); _, x, y = see('GIFs', whole=True); tap(x, y); time.sleep(2); shot('gif-choosing')
     _, x, y = see('use this folder'); tap(x, y); _, x, y = see('allow', whole=True); tap(x, y)
-    see('gif box'); shown(); time.sleep(2); shot('gifs')
-    tap(180, row(0) + 60); see(f'gif 1: image/gif {one.stat().st_size}'); shot('gif-sent')
-    tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 2: image/gif 43'); shown(); shot('gif-online')
-    # A box that takes none.
-    _, x, y = see('Hello'); tap(x, y); shown(); tap(*emoji); time.sleep(2); shot('gif-share'); tap(180, row(0) + 60); time.sleep(4); shot('gif-share-menu')
-    assert 'Chooser' in sh('dumpsys activity activities | grep -i resumed', ok=False), 'the share menu did not open'
-    sh('input keyevent 4'); see('gif 2')
+    see('gif 1'); shown(); time.sleep(2); shot('gifs')
+    tap(180, row(0) + 60); see(f'gif 2: image/gif {one.stat().st_size}'); shot('gif-sent')
 
 def settings():
     """the app's own page opens"""
@@ -138,7 +141,7 @@ def settings():
 
 def main(*apks):
     failed = []
-    for f in [lambda: install(*apks), english, japanese, tabs, furigana, passwords, menu, gifs, settings]:
+    for f in [lambda: install(*apks), english, japanese, tabs, furigana, passwords, menu, online, folder, settings]:
         name = f.__doc__ or install.__doc__; start = time.time()
         try: f(); print(f'[x] {name}, {time.time() - start:.0f} s', flush=True)
         except Exception as e:
@@ -147,6 +150,7 @@ def main(*apks):
     crash = sh(f'logcat -b crash -d | grep -A12 {APP}', ok=False)
     if crash: failed.append('no crashes'); print(crash[:4000])
     if failed:
+        print('--- native crashes'); print(sh('logcat -b crash -d | grep -E " F (DEBUG|libc) " | head -60; logcat -b main,system -d | grep -iE "snapshot" | grep -vE "adbd" | tail -25', ok=False)[:14000])
         print('--- crashes'); print(sh('logcat -b crash -d | tail -45', ok=False)[-12000:])
         print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|Exit zygote|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
         sys.exit(f'{len(failed)} did not work.')

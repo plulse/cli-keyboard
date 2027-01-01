@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Types on a virtual phone the way a person would:  python3 phone/test.py <keyboard apk> <helper apk> <gifs apk>
+"""Types on a virtual phone the way a person would:  python3 phone/test.py <keyboard apk> <helper apk> <gifs apk> [only these parts, such as: online folder]
 It covers what the other tests can't, because it needs a real Android: real touches, the Mozc engine and
 suggestions from a password manager, and GIFs handed from app to app. The helper app is a login page and a pretend password manager, and the third app pretends to be CLI GIFs.
 Pictures go to phone/shots. Everything on the phone is made up."""
@@ -106,7 +106,7 @@ def furigana():
 def menu():
     """CLI furigana in the text menu"""
     sh(f"am start -a android.intent.action.PROCESS_TEXT -t text/plain -n {APP}/.Reader --es android.intent.extra.PROCESS_TEXT '取り扱い説明書'")
-    see('とりあつかいせつめいしょ'); shot('menu'); _, x, y = see('[ close ]'); tap(x, y); see('Hello')
+    see('とりあつかいせつめいしょ'); shot('menu'); _, x, y = see('[ close ]'); tap(x, y); see('plain box')
 
 def passwords():
     """a password manager's suggestion can be seen and tapped"""
@@ -115,13 +115,18 @@ def passwords():
     tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
 
 EMOJI = (1080 * 9 // 14, 2520 - STRIP - 48)
+def gif_page(box):
+    """Opens the gif page for a box, whichever page of the emoji tab was open last."""
+    _, x, y = see(box); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(60, row(3)); tap(400, row(3)); time.sleep(1)
+def no_pictures():
+    """Leaving the share menu or the folder picker would crash emulator 37.3, as Android saves a picture of them. The helper, as the phone's owner, forbids that."""
+    if HELPER not in sh('dpm list-owners', ok=False): sh(f'dpm set-device-owner {HELPER}/.Owner'); time.sleep(3)
+
 def online():
     """a GIF from CLI GIFs goes into a box that takes GIFs, and to the share menu from one that doesn't"""
-    # Leaving the share menu or the folder picker would crash emulator 37.3, as Android saves a picture of them. The helper forbids that.
-    sh(f'dpm set-device-owner {HELPER}/.Owner'); time.sleep(3)
-    _, x, y = see('gif box'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(400, row(3)); time.sleep(1); shot('gif-no-folder')
+    no_pictures(); gif_page('gif box'); shot('gif-no-folder')
     tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 1: image/gif 43'); shown(); shot('gif-online')
-    _, x, y = see('Hello'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
+    gif_page('plain box'); tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
     now = sh('dumpsys activity activities | grep -i resumed', ok=False); assert 'Chooser' in now, f'the share menu did not open: {now}'
     sh('input keyevent 4'); see('gif 1')
 
@@ -129,21 +134,32 @@ def folder():
     """a folder is chosen, and a GIF from it is sent"""
     one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
     sh('mkdir -p /sdcard/Pictures/GIFs'); adb('push', str(one), '/sdcard/Pictures/GIFs/happy ball.gif')
-    _, x, y = see('gif 1'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1)
+    # The box is called "gif box", or "gif 1" and so on once it was given one.
+    no_pictures(); gif_page('gif ')
     # Android's own folder picker, which opens in Pictures.
     tap(400, row(0)); _, x, y = see('GIFs', whole=True); tap(x, y); time.sleep(2); shot('gif-choosing')
     _, x, y = see('use this folder'); tap(x, y); _, x, y = see('allow', whole=True); tap(x, y)
-    see('gif 1'); shown(); time.sleep(2); shot('gifs')
-    tap(180, row(0) + 60); see(f'gif 2: image/gif {one.stat().st_size}'); shot('gif-sent')
+    see('gif '); shown(); time.sleep(2); shot('gifs')
+    tap(180, row(0) + 60); see(f'image/gif {one.stat().st_size}'); shot('gif-sent')
 
 def settings():
     """the app's own page opens"""
     # Last, because emulator 37.3 crashes when Android saves a picture of an app that is left. The helper turns that off.
     sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on'); shot('settings')
 
-def main(*apks):
+PARTS = [english, japanese, tabs, furigana, passwords, menu, online, folder, settings]
+# These start from the text that another part typed.
+NEEDS = {japanese: [english], tabs: [english, japanese], furigana: [english, japanese]}
+
+def main(*args):
+    apks, names = args[:3], args[3:]
+    wrong = set(names) - {f.__name__ for f in PARTS}
+    if wrong: sys.exit(f'There is no part called {", ".join(sorted(wrong))}. The parts are: {" ".join(f.__name__ for f in PARTS)}')
+    chosen = [f for f in PARTS if not names or f.__name__ in names]
+    parts = [f for f in PARTS if f in chosen or any(f in NEEDS.get(c, []) for c in chosen)]
+    if names: print('Only', *(f.__name__ for f in parts), flush=True)
     failed = []
-    for f in [lambda: install(*apks), english, japanese, tabs, furigana, passwords, menu, online, folder, settings]:
+    for f in [lambda: install(*apks), *parts]:
         name = f.__doc__ or install.__doc__; start = time.time()
         try: f(); print(f'[x] {name}, {time.time() - start:.0f} s', flush=True)
         except Exception as e:
@@ -156,6 +172,6 @@ def main(*apks):
         print('--- crashes'); print(sh('logcat -b crash -d | tail -45', ok=False)[-12000:])
         print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|Exit zygote|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
         sys.exit(f'{len(failed)} did not work.')
-    print('All of it works. Pictures:', *(f'{f.name} {f.stat().st_size // 1024} KB' for f in sorted(SHOTS.glob('*.png'))))
+    print('Those parts work.' if names else 'All of it works.', 'Pictures:', *(f'{f.name} {f.stat().st_size // 1024} KB' for f in sorted(SHOTS.glob('*.png'))))
 
-if __name__ == '__main__': main(*sys.argv[1:4])
+if __name__ == '__main__': main(*sys.argv[1:])

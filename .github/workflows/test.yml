@@ -7,7 +7,13 @@ on:
     paths-ignore: ['**.md', VERSION, BUILD]
   pull_request:
   workflow_call:
+  # For trying something out: only the named parts of phone/test.py. It never counts as a pass, because
+  # tools/tested.sh only looks at pushes, so the whole test still has to run before a release.
   workflow_dispatch:
+    inputs:
+      parts:
+        description: 'Only these parts of the phone test, such as: online folder. Empty for all the tests'
+        default: ''
 permissions:
   contents: read
 
@@ -38,7 +44,7 @@ jobs:
           case "$T" in passed*) echo "by=${T#* }" >> "$GITHUB_OUTPUT"; echo "::notice::This code has already passed, in ${T#* }." ;; esac
   test:
     needs: tested
-    if: needs.tested.outputs.by == ''
+    if: needs.tested.outputs.by == '' && !inputs.parts
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -73,7 +79,9 @@ jobs:
           ./gradlew --stop > /dev/null
           wait $PHONE || { cat start.txt; exit 1; }
           cat start.txt; echo "ready after $SECONDS s"
-      - run: python3 phone/test.py app/build/outputs/apk/debug/app-debug.apk phone/helper/build/outputs/apk/debug/helper-debug.apk phone/gifs/build/outputs/apk/debug/gifs-debug.apk
+      - env:
+          PARTS: ${{ inputs.parts }}
+        run: python3 phone/test.py app/build/outputs/apk/debug/app-debug.apk phone/helper/build/outputs/apk/debug/helper-debug.apk phone/gifs/build/outputs/apk/debug/gifs-debug.apk $PARTS
       - name: Pictures
         if: always()
         continue-on-error: true

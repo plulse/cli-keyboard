@@ -1,3 +1,6 @@
+## 0.4.2 (build 10)
+- A GIF picked in CLI GIFs no longer opens Android's share menu now and then when the chat takes GIFs. The keyboard sometimes sent it before the chat's text box was ready, and now tries again.
+
 ## 0.4.1 (build 9)
 - GIFs have a tab of their own, `gif`, next to the emoji tab.
 - The units tab is gone. The cmd tab does all it did: sums, conversions such as `12 ft m`, weights, `tap m12` and `bolt m12`. Type `help` there for the list.

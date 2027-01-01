@@ -550,6 +550,8 @@ open class Keyboard : InputMethodService(), Hands {
     /** The box that was left to choose a folder or a GIF. */
     private class Left(private val app: String?, private val field: Int) { val time = SystemClock.uptimeMillis(); fun isHere(i: EditorInfo) = i.packageName == app && i.fieldId == field }
     private var left: Left? = null
+    /** How often the GIF from CLI GIFs was refused by that box. */
+    private var tries = 0
 
     /** Reads the folder again, as there may be new ones in it. */
     private fun openGifs() {
@@ -559,7 +561,7 @@ open class Keyboard : InputMethodService(), Hands {
         thread { val l = Gifs.list(this, at); main.post { if (turn == gifTurn) { gifs = l; gifsRead = true; refresh() } } }
     }
     private fun takesGifs(i: EditorInfo?) = i?.contentMimeTypes?.any { ClipDescription.compareMimeTypes(Gifs.TYPE, it) } == true
-    private fun leave(i: Intent) { left = info?.let { Left(it.packageName, it.fieldId) }; Fetch.open = true; startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    private fun leave(i: Intent) { left = info?.let { Left(it.packageName, it.fieldId) }; tries = 0; Fetch.open = true; startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     /** Android's own page for choosing a folder. */
     private fun chooseFolder() = leave(Fetch.folder(this))
@@ -572,12 +574,14 @@ open class Keyboard : InputMethodService(), Hands {
             main.post { sending = false; if (f == null) Toast.makeText(this, "That GIF can't be read, or it is over 20 MB", Toast.LENGTH_SHORT).show() else if (info?.let(from::isHere) == true) give(f, box) }
         }
     }
-    /** Hands the GIF to the app, or opens Android's share menu if the app takes none from a keyboard. */
-    private fun give(f: File, box: EditorInfo) {
+    /** Whether the app took the GIF. */
+    private fun put(f: File, box: EditorInfo): Boolean {
         placed = null; undo = null
         val c = InputContentInfo(Gifs.address(f), ClipDescription("GIF", arrayOf(Gifs.TYPE)))
-        if (!takesGifs(box) || currentInputConnection?.commitContent(c, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) != true) startActivity(Gifs.share(f))
+        return takesGifs(box) && currentInputConnection?.commitContent(c, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
     }
+    /** Hands the GIF to the app, or opens Android's share menu if the app takes none from a keyboard. */
+    private fun give(f: File, box: EditorInfo) { if (!put(f, box)) startActivity(Gifs.share(f)) }
     override fun onStartInput(i: EditorInfo, again: Boolean) { super.onStartInput(i, again); inputTurn++; here = i; comeBack(i) }
     /** The box that has the keyboard, shown or not. */
     private var here: EditorInfo? = null
@@ -590,7 +594,14 @@ open class Keyboard : InputMethodService(), Hands {
         main.postDelayed({
             if (turn != inputTurn || Fetch.open || left == null) return@postDelayed
             val f = Fetch.waiting?.takeIf { takesGifs(i) }
-            if (f != null) { Fetch.done(); tab = Tab.TYPE; give(f, i) } else { back = Left(i.packageName, i.fieldId); showGifs() }
+            if (f != null) {
+                val start = SystemClock.uptimeMillis()
+                if (put(f, i)) Fetch.done()
+                // An app that has just come back often starts its box twice, and the first one is dead before Android says so. So this tries again.
+                // After a slow no the GIF may still arrive, so it isn't sent twice. Then, and if it never works, the top line offers it.
+                else if (++tries < 10 && SystemClock.uptimeMillis() - start < 1000) { comeBack(i); return@postDelayed }
+                tab = Tab.TYPE
+            } else { back = Left(i.packageName, i.fieldId); showGifs() }
             left = null; requestShowSelf(0); refresh()
         }, 200)
     }
@@ -605,7 +616,7 @@ open class Keyboard : InputMethodService(), Hands {
             i == Bit.MORE -> { full = !full; refresh() }
             i == Bit.RESULT -> useOwn()
             i == Bit.COPY -> copyReading()
-            i == Bit.GIVE -> { val f = Fetch.waiting; val b = info; Fetch.done(); if (f != null && b != null) give(f, b); refresh() }
+            i == Bit.GIVE -> { val f = Fetch.waiting; val b = info; left = null; Fetch.done(); if (f != null && b != null) give(f, b); refresh() }
             i == Bit.FIND -> { finding = true; refresh() }
             finding && tab == Tab.GIF -> {}
             finding -> { emoji?.find(own.toString())?.getOrNull(i)?.let { putEmoji(it) } }

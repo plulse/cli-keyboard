@@ -1,3 +1,7 @@
+## 0.4.1 (build 9)
+- GIFs have a tab of their own, `gif`, next to the emoji tab.
+- The units tab is gone. The cmd tab does all it did: sums, conversions such as `12 ft m`, weights, `tap m12` and `bolt m12`. Type `help` there for the list.
+
 ## 0.4.0 (build 8)
 - GIFs: `gif` in the emoji tab shows the GIFs in a folder you choose. A tap sends one, and the top line finds them by file name. The keyboard still has no permissions.
 - Android doesn't allow the Download folder itself, but a folder inside it or in Pictures works. You can change the folder in the app.

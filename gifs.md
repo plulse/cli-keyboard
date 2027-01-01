@@ -4,7 +4,7 @@ CLI Keyboard (`local.clikeyboard`) shows the GIFs in a folder. CLI GIFs (`local.
 
 ## The keyboard asks
 
-`online` on the keyboard's `gif` page opens CLI GIFs with `startActivityForResult`, from an invisible page of the keyboard's own (`Fetch.kt`):
+`online` in the keyboard's `gif` tab opens CLI GIFs with `startActivityForResult`, from an invisible page of the keyboard's own (`Fetch.kt`):
 
 - package `local.cligifs`, action `local.cligifs.FIND`, and nothing else: not what was typed, not which app it is for, and not the folder.
 
@@ -21,7 +21,7 @@ The keyboard copies the file as soon as the page closes, so the address has to w
 
 ## The folder
 
-The person chooses the folder once in each app that uses it, with Android's own folder picker. The keyboard only reads it. It shows files of type `image/gif` directly in the folder, not ones in folders inside it, and looks again each time its `gif` page opens.
+The person chooses the folder once in each app that uses it, with Android's own folder picker. The keyboard only reads it. It shows files of type `image/gif` directly in the folder, not ones in folders inside it, and looks again each time its `gif` tab opens.
 
 An app that saves there names the file in plain words for what it shows, such as `happy cat.gif`, because the keyboard finds GIFs by file name.
 

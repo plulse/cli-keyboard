@@ -79,7 +79,7 @@ class Settings : Activity() {
         button("+ add") { editShortcut("", "") }
 
         title("gifs")
-        page.addView(words("The GIFs in this folder show under gif in the emoji tab. Android doesn't allow the Download folder itself, but a folder inside it or in Pictures works.", Ink.DIM))
+        page.addView(words("The GIFs in this folder show in the gif tab. Android doesn't allow the Download folder itself, but a folder inside it or in Pictures works.", Ink.DIM))
         folder = words(folderLine()); page.addView(folder)
         button("choose the folder") { startActivity(Fetch.folder(this)) }
 

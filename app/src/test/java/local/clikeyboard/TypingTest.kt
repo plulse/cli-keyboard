@@ -121,17 +121,17 @@ class TypingTest {
     @Test fun datesInJapanese() { key("space", dx = 200f); key("か", dx = -90f); key("や", dy = 90f); key("小゛゜"); key("あ", dy = -90f); touch(1040f, 50f); shot("4-candidates"); assertEquals("きょう", text) }
     @Test fun remembersTheLanguageOfEachApp() { key("space", dx = 200f); open(InputType.TYPE_CLASS_TEXT, "app.two"); assertTrue(face.layout === Layout.abc); open(InputType.TYPE_CLASS_TEXT, "app.one"); assertTrue(face.layout === Layout.kana) }
     @Test fun unitsAndCommands() {
-        tab(3); key("q", dy = 90f); key("w", dy = 90f); type(" ft m"); shot("5-units"); key("enter"); assertEquals("3.6576 m", text)
-        tab(6); type("upper abc"); key("enter"); assertEquals("3.6576 mABC", text)
+        assertEquals("en clip text emoji gif note cmd", face.tabs.joinToString(" ")); tab(6); key("q", dy = 90f); key("w", dy = 90f); type(" ft m"); shot("5-units"); key("enter"); assertEquals("3.6576 m", text)
+        type("upper abc"); key("enter"); assertEquals("3.6576 mABC", text)
     }
     @Test fun steelAndBolts() {
-        tab(3); fun own(s: String) { board.tab(0); board.tab(3); s.forEach { board.symbol(it.toString()) }; lay() }
+        fun own(s: String) { board.tab(0); board.tab(6); s.forEach { board.symbol(it.toString()) }; lay() }
         own("bolt m12"); shot("10-bolt"); own("weight 310ub40.4 6m x4"); shot("11-section")
         own("bolt 1 1/2"); shot("18-inch-bolt"); own("tap 1 1/2"); shot("19-inch-tap")
         for (room in 300..900 step 10) face.lines("1 1/2-6 UNC: 34 mm drill, 1 1/2-12 UNF: 36 mm drill", 31f, room.toFloat()).let { l -> assertTrue("$l", l.none { it.startsWith("1/2") }) }
         own("310ub"); shot("12-hint"); key("enter"); assertEquals("a hint is not put in the text", "", text)
         own("tap m12"); key("enter"); assertEquals("M12 x 1.75: 10.2 mm drill", text)
-        tab(6); type("help"); shot("13-help")
+        type("help"); shot("13-help")
     }
     @Test fun tasksFromTheNoteTab() {
         fun note(s: String): android.content.Intent { tab(5); s.forEach { board.symbol(it.toString()) }; lay(); if (s.startsWith("Task")) shot("14-task"); key("enter"); return shadowOf(app).nextStartedActivity }
@@ -180,21 +180,21 @@ class TypingTest {
     }
 
     @Test fun shortcuts() { Store.of(app).shortcuts = mapOf(";addr" to "1 Test St"); type("a "); key("n", dy = 90f); type("addr "); assertEquals("A 1 Test St ", text) }
-    @Test fun emojiPanel() { tab(4); shot("6-emoji"); touch(300f, 50f); type("cat"); shot("7-emoji-find"); touch(1000f, 50f); assertTrue(text, text.isNotEmpty()) }
+    @Test fun emojiPanel() { tab(3); shot("6-emoji"); touch(300f, 50f); type("cat"); shot("7-emoji-find"); touch(1000f, 50f); assertTrue(text, text.isNotEmpty()) }
     private fun cells(x: Float, y: Float) { val c = find<Cells>(view)!!; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(clock, clock, a, x, y, 0).let { c.onTouchEvent(it); it.recycle() }; pass(400); lay() }
     private fun foot(i: Int, of: Int) = cells((i + .5f) * 1080 / of, find<Cells>(view)!!.height - 60f)
     @Test fun pictures() {
         val first = Keyboard.pictures[0].second
-        tab(4); foot(1, 7); shot("20-art"); assertEquals("tap to type, del takes it out", line())
-        cells(100f, 100f); assertEquals("nothing is added to an empty box", first, text); foot(4, 6); assertEquals("del takes all of it out", "", text)
-        box.setText("hi"); box.setSelection(2); cells(100f, 100f); assertEquals("it starts on its own line", "hi\n$first", text); foot(4, 6); assertEquals("hi", text)
-        cells(100f, 100f); foot(3, 6); type("a"); key("del"); key("del"); assertTrue("after typing, del takes one thing", text.length > first.length - 5 && text != "hi\n$first")
-        board.tab(4); foot(1, 6); shot("21-faces"); foot(0, 7); shot("6-emoji"); foot(1, 7)
+        tab(3); foot(1, 6); shot("20-art"); assertEquals("tap to type, del takes it out", line())
+        cells(100f, 100f); assertEquals("nothing is added to an empty box", first, text); foot(3, 5); assertEquals("del takes all of it out", "", text)
+        box.setText("hi"); box.setSelection(2); cells(100f, 100f); assertEquals("it starts on its own line", "hi\n$first", text); foot(3, 5); assertEquals("hi", text)
+        cells(100f, 100f); foot(2, 5); type("a"); key("del"); key("del"); assertTrue("after typing, del takes one thing", text.length > first.length - 5 && text != "hi\n$first")
+        board.tab(3); foot(1, 5); shot("21-faces"); foot(0, 6); shot("6-emoji"); foot(1, 6)
         val c = find<Cells>(view)!!; repeat(5) { n ->
             var y = 600f; fun move(a: Int) { MotionEvent.obtain(clock, clock + 9000, a, 500f, y, 0).let { c.onTouchEvent(it); it.recycle() } }
             move(MotionEvent.ACTION_DOWN); repeat(6) { y -= 90; move(MotionEvent.ACTION_MOVE) }; move(MotionEvent.ACTION_CANCEL); lay(); shot("22-art-$n")
         }
-        open(InputType.TYPE_NULL, "com.termux"); tab(4); cells(100f, 100f); assertEquals("a terminal would run every line", "", text)
+        open(InputType.TYPE_NULL, "com.termux"); tab(3); cells(100f, 100f); assertEquals("a terminal would run every line", "", text)
     }
     /** Rows of the same number of emoji line up in any font. */
     @Test fun picturesHoldTogether() {
@@ -240,7 +240,7 @@ class TypingTest {
         board.line = object : android.view.inputmethod.InputConnectionWrapper(board.line, false) { override fun commitContent(c: android.view.inputmethod.InputContentInfo, flags: Int, o: android.os.Bundle?): Boolean { put += c; return true } }
         board.onStartInput(info, false); board.onStartInputView(info, false); lay()
     }
-    private fun gifPage() { tab(0); tab(4); if (face.sign != "gif>") foot(2, 7); settle() }
+    private fun gifPage() { tab(0); tab(4); settle() }
     /** Each GIF is only read once it has to be drawn. */
     private fun moving(name: String) { view.draw(Canvas(Bitmap.createBitmap(1080, view.measuredHeight, Bitmap.Config.ARGB_8888))); settle(); shot(name) }
     private fun started(): android.content.Intent? = shadowOf(app).nextStartedActivity
@@ -277,7 +277,7 @@ class TypingTest {
         val r = android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "local.cligifs"; this.name = "Find" } }
         @Suppress("DEPRECATION") shadowOf(app.packageManager).addResolveInfoForIntent(Gifs.searchApp(), r)
         Robolectric.buildContentProvider(Files::class.java).create("local.cligifs.files")
-        gifPage(); moving("29-online"); foot(3, 7); val i = started()!!; assertEquals(Fetch::class.java.name, i.component!!.className)
+        gifPage(); moving("29-online"); foot(0, 4); val i = started()!!; assertEquals(Fetch::class.java.name, i.component!!.className)
         val f = Robolectric.buildActivity(Fetch::class.java, i).setup().get(); val ask = shadowOf(f).nextStartedActivityForResult
         assertEquals("local.cligifs", ask.intent.`package`); assertTrue("nothing else is sent: ${ask.intent}", ask.intent.extras == null && ask.intent.clipData == null && ask.intent.data == null)
         board.onFinishInput(); meanwhile()

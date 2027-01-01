@@ -69,6 +69,8 @@ def language(): sh(f'input swipe 350 {row(3)} 620 {row(3)} 150'); time.sleep(1)
 def install(*apks):
     """install it and choose it"""
     for a in apks: adb('install', '-r', a)
+    # Emulator 37.3 crashes when an app is left, as Android saves a picture of it. The helper, as the phone's owner, forbids that.
+    sh(f'dpm set-device-owner {HELPER}/.Owner'); time.sleep(3); assert HELPER in sh('dpm list-owners')
     # Android hides on-screen keyboards while a real one is connected, and a virtual phone has one.
     sh('settings put secure show_ime_with_hard_keyboard 1; settings put system screen_off_timeout 600000; settings put secure immersive_mode_confirmations confirmed')
     sh(f'ime enable {APP}/.Keyboard; ime set {APP}/.Keyboard; settings put secure autofill_service {HELPER}/.Fill')
@@ -88,12 +90,12 @@ def japanese():
 def tabs():
     """the tabs can be tapped above Android's own buttons"""
     y = 2520 - STRIP - 48
-    tap(1080 * 4.5 // 7, y); time.sleep(1); shot('emoji'); tap(140, row(0) + 60); time.sleep(1)
+    tap(1080 * 3.5 // 7, y); time.sleep(1); shot('emoji'); tap(140, row(0) + 60); time.sleep(1)
     now = see('Hello 今日')[0]; assert now.strip() != 'Hello 今日', f'no emoji went in: {now}'
     # The "art" button, the first picture, and del to take all of it out again.
-    before = now; tap(231, row(3)); time.sleep(1); shot('art'); tap(135, row(0) + 60); time.sleep(1); shot('picture')
+    before = now; tap(270, row(3)); time.sleep(1); shot('art'); tap(135, row(0) + 60); time.sleep(1); shot('picture')
     now = see('Hello 今日')[0]; assert 'THANKS' in now and now.startswith(before), f'no picture went in: {now}'
-    tap(810, row(3)); time.sleep(1); now = see('Hello 今日')[0]; assert now == before, f'del left some of the picture: {now}'
+    tap(756, row(3)); time.sleep(1); now = see('Hello 今日')[0]; assert now == before, f'del left some of the picture: {now}'
     tap(77, y)
 
 def furigana():
@@ -114,19 +116,16 @@ def passwords():
     asked = sh('logcat -d -s KeyboardTest', ok=False); assert 'the keyboard asked' in asked, f'the password manager says: {asked}'
     tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
 
-EMOJI = (1080 * 9 // 14, 2520 - STRIP - 48)
+GIF = (1080 * 9 // 14, 2520 - STRIP - 48)
 def gif_page(box):
-    """Opens the gif page for a box, whichever page of the emoji tab was open last."""
-    _, x, y = see(box); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(60, row(3)); tap(400, row(3)); time.sleep(1)
-def no_pictures():
-    """Leaving the share menu or the folder picker would crash emulator 37.3, as Android saves a picture of them. The helper, as the phone's owner, forbids that."""
-    if HELPER not in sh('dpm list-owners', ok=False): sh(f'dpm set-device-owner {HELPER}/.Owner'); time.sleep(3)
+    """Opens the gif tab for a box."""
+    _, x, y = see(box); tap(x, y); shown(); tap(*GIF); time.sleep(1)
 
 def online():
     """a GIF from CLI GIFs goes into a box that takes GIFs, and to the share menu from one that doesn't"""
-    no_pictures(); gif_page('gif box'); shot('gif-no-folder')
-    tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 1: image/gif 43'); shown(); shot('gif-online')
-    gif_page('plain box'); tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
+    gif_page('gif box'); shot('gif-no-folder')
+    tap(135, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 1: image/gif 43'); shown(); shot('gif-online')
+    gif_page('plain box'); tap(135, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
     now = sh('dumpsys activity activities | grep -i resumed', ok=False); assert 'Chooser' in now, f'the share menu did not open: {now}'
     sh('input keyevent 4'); see('gif 1')
 
@@ -135,7 +134,7 @@ def folder():
     one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
     sh('mkdir -p /sdcard/Pictures/GIFs'); adb('push', str(one), '/sdcard/Pictures/GIFs/happy ball.gif')
     # The box is called "gif box", or "gif 1" and so on once it was given one.
-    no_pictures(); gif_page('gif ')
+    gif_page('gif ')
     # Android's own folder picker, which opens in Pictures.
     tap(400, row(0)); _, x, y = see('GIFs', whole=True); tap(x, y); time.sleep(2); shot('gif-choosing')
     _, x, y = see('use this folder'); tap(x, y); _, x, y = see('allow', whole=True); tap(x, y)
@@ -144,7 +143,6 @@ def folder():
 
 def settings():
     """the app's own page opens"""
-    # Last, because emulator 37.3 crashes when Android saves a picture of an app that is left. The helper turns that off.
     sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on'); shot('settings')
 
 PARTS = [english, japanese, tabs, furigana, passwords, menu, online, folder, settings]

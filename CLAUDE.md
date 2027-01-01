@@ -36,8 +36,8 @@ Needs JDK 17 or newer and Android SDK 36, with `ANDROID_HOME` set.
 - All tests: `./gradlew :app:testDebugUnitTest` (about a minute). One: add `--tests '*TypingTest'`. If the Robolectric download is blocked, add `-ProbolectricRepo=https://maven-central.storage-download.googleapis.com/maven2`.
 - `TypingTest` types on the real keyboard and saves pictures to `app/build/shots`.
 - For a change to Japanese, run `tools/engine.sh` once (about half a minute, 650 MB to download). After that `EngineTest` runs the real kanji engine here, and it is skipped where the script hasn't run. It uses `phone/lib`, so the phone's own copy is still only tested by use.
-- Every push that changes more than text is tested on GitHub (`test.yml`, 3 to 5 minutes, so check in after 5), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji, furigana and password suggestions. Its pictures are kept with the run as `phone-pictures`, with small copies in the log: save the log and run `python3 phone/pictures.py read <log> <folder>`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
-- `phone/helper` is a login page and a pretend password manager, and `phone/lib` is the Mozc engine for the virtual phone. Neither is in a release.
+- Every push that changes more than text is tested on GitHub (`test.yml`, 3 to 5 minutes, so check in after 5), also on a virtual phone with Android 17 (`phone/test.py`). That one covers real touches, kanji, furigana, password suggestions and GIFs. From the GIF steps on, the helper owns the phone and forbids pictures of apps, which keeps emulator 37.3 from crashing when one is left. Its pictures are kept with the run as `phone-pictures`, with small copies in the log: save the log and run `python3 phone/pictures.py read <log> <folder>`. It needs hardware acceleration, which GitHub's machines have and the cloud sessions don't.
+- `phone/helper` is a login page and a pretend password manager, `phone/gifs` pretends to be CLI GIFs, and `phone/lib` is the Mozc engine for the virtual phone. None of them is in a release.
 - What only the real phone shows: Samsung's own keyboard buttons, the fold, the front screen, how typing feels, and real password managers.
 
 ## Releasing
@@ -53,6 +53,7 @@ In `app/src/main/java/local/clikeyboard/`:
 - `Furigana.kt` shares a reading out over its kanji, and `Reader.kt` is `CLI furigana` in the text menu.
 - `Sums.kt` and `Steel.kt` come from CLI Launcher. `answers/` is a copy too: what they must answer, tested by `AnswersTest`. Change those there first, copy them here, and name the commit in `answers/SOURCE.md`.
 - `Words.kt` is English autocorrect. `Kana.kt` is Japanese without a dictionary, and `Mozc.kt` talks to the kanji engine.
+- `Gifs.kt` reads the GIF folder and hands out copies, and `Fetch.kt` asks Android for the folder and CLI GIFs for a GIF. `gifs.md` is how the two apps talk: change it first.
 - `Store.kt` holds everything remembered, and `Settings.kt` is the app's page.
 
 `MozcJni.kt` must keep its package name, because the engine looks for it. Android draws its own buttons over the bottom 48 dp of every keyboard, so nothing can go there.

@@ -12,4 +12,7 @@
         <item name="android:colorControlHighlight">#005F1E</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
     </style>
+    <style name="Unseen" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

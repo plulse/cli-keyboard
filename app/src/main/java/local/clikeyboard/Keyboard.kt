@@ -25,6 +25,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -35,6 +37,7 @@ import androidx.autofill.inline.common.ImageViewStyle
 import androidx.autofill.inline.common.TextViewStyle
 import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
+import java.io.File
 import kotlin.concurrent.thread
 
 /** The keyboard. It holds the word being typed, and passes everything else straight to the app. */
@@ -89,11 +92,12 @@ open class Keyboard : InputMethodService(), Hands {
     override fun onCreate() {
         super.onCreate()
         store = Store.of(this)
-        thread { ready(this) ; main.post { if (::face.isInitialized) refresh() } }
+        thread { Gifs.tidy(this); ready(this) ; main.post { if (::face.isInitialized) refresh() } }
+        Fetch.closed = { here?.let(::comeBack) }
         val clips = getSystemService(ClipboardManager::class.java)
         clips.addPrimaryClipChangedListener(copied)
     }
-    override fun onDestroy() { getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied); store.save(); super.onDestroy() }
+    override fun onDestroy() { Fetch.closed = null; getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied); store.save(); super.onDestroy() }
     private val copied = ClipboardManager.OnPrimaryClipChangedListener {
         val c = runCatching { getSystemService(ClipboardManager::class.java).primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
         if (secret || c.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
@@ -150,6 +154,7 @@ open class Keyboard : InputMethodService(), Hands {
         // What was copied a moment ago still counts in the next box.
         if (!same && !(copy && SystemClock.uptimeMillis() - copyTime < 60_000)) hush()
         if (!same) { tab = Tab.TYPE; own.clear(); finding = false; symbols = false; shift = 0; ctrl = false }
+        if (!same && back?.let { it.isHere(i) && SystemClock.uptimeMillis() - it.time < 3000 } == true) showGifs()
         numbers = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME
         japanese = !password && store.japanese(app)
         face.height100 = store.height
@@ -498,6 +503,7 @@ open class Keyboard : InputMethodService(), Hands {
         if (t != tab) { own.clear(); finding = false; symbols = false }
         else if (t == Tab.EMOJI) { finding = false; own.clear() }
         tab = t; full = false; shift = 0
+        if (t == Tab.EMOJI && page == Page.GIF) openGifs()
         if (t == Tab.TYPE) autoShift()
         refresh()
     }
@@ -507,7 +513,7 @@ open class Keyboard : InputMethodService(), Hands {
         when (tab) {
             Tab.UNITS, Tab.CMD -> { val a = answer()?.takeIf { !Commands.isHint(it) } ?: return; currentInputConnection?.commitText(a, 1); own.clear() }
             Tab.NOTE -> { if (own.isNotBlank()) saveNote(own.toString().trim()); return }
-            Tab.EMOJI -> { emoji?.find(own.toString())?.firstOrNull()?.let(::putEmoji); own.clear(); finding = false }
+            Tab.EMOJI -> if (page == Page.GIF) { gifWant = own.toString().trim(); own.clear(); finding = false } else { emoji?.find(own.toString())?.firstOrNull()?.let(::putEmoji); own.clear(); finding = false }
             else -> {}
         }
         refresh()
@@ -529,15 +535,78 @@ open class Keyboard : InputMethodService(), Hands {
         ic.commitText(all, 1); placed = all; undo = null
     }
     /** What the emoji tab shows. */
-    private enum class Page(val label: String) { EMOJI("emoji"), FACES("(^_^)"), ART("art") }
+    private enum class Page(val label: String) { EMOJI("emoji"), FACES("(^_^)"), ART("art"), GIF("gif") }
     private var page = Page.EMOJI
+
+    // GIFs from the person's own folder, and from CLI GIFs. How the two apps talk is in gifs.md.
+
+    private var gifs: List<Gif>? = null
+    private var gifsRead = false
+    private var gifTurn = 0
+    /** Shows only the GIFs with this in their name. */
+    private var gifWant = ""
+    private var sending = false
+    /** The box that was left to choose a folder or a GIF. */
+    private class Left(private val app: String?, private val field: Int) { val time = SystemClock.uptimeMillis(); fun isHere(i: EditorInfo) = i.packageName == app && i.fieldId == field }
+    private var left: Left? = null
+
+    /** Reads the folder again, as there may be new ones in it. */
+    private fun openGifs() {
+        gifWant = ""; val turn = ++gifTurn; val at = Gifs.folder(this)
+        if (at == null) { gifs = null; gifsRead = true; return }
+        gifsRead = false
+        thread { val l = Gifs.list(this, at); main.post { if (turn == gifTurn) { gifs = l; gifsRead = true; refresh() } } }
+    }
+    private fun takesGifs(i: EditorInfo?) = i?.contentMimeTypes?.any { ClipDescription.compareMimeTypes(Gifs.TYPE, it) } == true
+    private fun leave(i: Intent) { left = info?.let { Left(it.packageName, it.fieldId) }; Fetch.open = true; startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+
+    /** Android's own page for choosing a folder. */
+    private fun chooseFolder() = leave(Fetch.folder(this))
+    private fun sendGif(g: Gif) {
+        val box = info ?: return
+        if (sending) return
+        sending = true; val from = Left(box.packageName, box.fieldId)
+        thread {
+            val f = Gifs.copy(this, g.at)
+            main.post { sending = false; if (f == null) Toast.makeText(this, "That GIF can't be read, or it is over 20 MB", Toast.LENGTH_SHORT).show() else if (info?.let(from::isHere) == true) give(f, box) }
+        }
+    }
+    /** Hands the GIF to the app, or opens Android's share menu if the app takes none from a keyboard. */
+    private fun give(f: File, box: EditorInfo) {
+        placed = null; undo = null
+        val c = InputContentInfo(Gifs.address(f), ClipDescription("GIF", arrayOf(Gifs.TYPE)))
+        if (!takesGifs(box) || currentInputConnection?.commitContent(c, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) != true) startActivity(Gifs.share(f))
+    }
+    override fun onStartInput(i: EditorInfo, again: Boolean) { super.onStartInput(i, again); inputTurn++; here = i; comeBack(i) }
+    /** The box that has the keyboard, shown or not. */
+    private var here: EditorInfo? = null
+    /** Back from choosing: the keyboard shows again with the GIFs, or puts in the GIF from CLI GIFs.
+     *  Android may start the box again before or after Fetch has its answer, so both of them come here. */
+    private fun comeBack(i: EditorInfo) {
+        if (Fetch.open || left?.isHere(i) != true) return
+        // The app gets a moment to settle first.
+        val turn = inputTurn
+        main.postDelayed({
+            if (turn != inputTurn || Fetch.open || left == null) return@postDelayed
+            val f = Fetch.waiting?.takeIf { takesGifs(i) }
+            if (f != null) { Fetch.done(); tab = Tab.TYPE; give(f, i) } else { back = Left(i.packageName, i.fieldId); showGifs() }
+            left = null; requestShowSelf(0); refresh()
+        }, 200)
+    }
+    private fun showGifs() { tab = Tab.EMOJI; page = Page.GIF; openGifs() }
+    /** The box to show the GIFs in, if the keyboard has to come up again for it. */
+    private var back: Left? = null
+    override fun onFinishInput() { inputTurn++; here = null; super.onFinishInput() }
+    private var inputTurn = 0
 
     override fun pick(i: Int) {
         when {
             i == Bit.MORE -> { full = !full; refresh() }
             i == Bit.RESULT -> useOwn()
             i == Bit.COPY -> copyReading()
+            i == Bit.GIVE -> { val f = Fetch.waiting; val b = info; Fetch.done(); if (f != null && b != null) give(f, b); refresh() }
             i == Bit.FIND -> { finding = true; refresh() }
+            finding && page == Page.GIF -> {}
             finding -> { emoji?.find(own.toString())?.getOrNull(i)?.let { putEmoji(it) } }
             tab != Tab.TYPE -> {}
             kana.isNotEmpty() -> if (i >= 0) { commitKana(i); refresh() }
@@ -563,16 +632,23 @@ open class Keyboard : InputMethodService(), Hands {
         f.shift = shift; f.ctrl = ctrl; f.japanese = japanese; f.tab = tab.ordinal
         f.tabs = Tab.entries.map { if (it == Tab.TYPE) (if (japanese) "ja" else "en") else it.label }
         val left = ArrayList<Bit>(); val right = ArrayList<Bit>()
-        f.sign = if (tab == Tab.EMOJI && !finding && page == Page.ART) "art>" else tab.sign; f.caret = tab == Tab.TYPE || capturing
+        f.sign = if (tab == Tab.EMOJI && !finding && page == Page.ART) "art>" else if (tab == Tab.EMOJI && page == Page.GIF) "gif>" else tab.sign; f.caret = tab == Tab.TYPE || capturing
         when {
             tab == Tab.CLIP -> left += Bit("tap to paste, hold to delete", Ink.DIM)
             tab == Tab.TEXT -> left += Bit("your shortcuts", Ink.DIM)
             tab == Tab.EMOJI && !finding && page == Page.ART -> left += Bit("tap to type, del takes it out", Ink.DIM)
+            tab == Tab.EMOJI && !finding && page == Page.GIF -> {
+                val n = gifs?.size ?: 0
+                if (n > 0) left += Bit(if (gifWant.isEmpty()) "tap here to search" else "${gifWant.take(14)}: ${Gifs.find(gifs!!, gifWant).size} of $n", Ink.DIM, Bit.FIND)
+                else if (gifsRead && gifs == null) left += Bit("your own GIFs, from a folder", Ink.DIM)
+                if (n > 0 && !takesGifs(info)) right += Bit("a tap opens share", Ink.WARN)
+            }
             tab == Tab.EMOJI && !finding -> left += Bit("tap here to search", Ink.DIM, Bit.FIND)
             capturing -> {
                 val a = if (tab == Tab.UNITS || tab == Tab.CMD) answer() else null
                 left += Bit(own.toString().let { if (tab == Tab.NOTE) end(it, if (task(it) != null) 20 else 24) else if (a != null && it.length + a.length > 34 && it.length > 10) "…" + it.takeLast(9) else it.takeLast(24) }, Ink.LIGHT, Bit.TYPED)
-                if (tab == Tab.EMOJI) emoji?.find(own.toString())?.take(12)?.forEachIndexed { i, e -> right += Bit(e, Ink.GREEN, i) }
+                if (tab == Tab.EMOJI && page == Page.GIF) right += Bit("[ ${Gifs.find(gifs.orEmpty(), own.toString()).size} found ]", Ink.WARN, Bit.RESULT)
+                else if (tab == Tab.EMOJI) emoji?.find(own.toString())?.take(12)?.forEachIndexed { i, e -> right += Bit(e, Ink.GREEN, i) }
                 else if (tab == Tab.NOTE) { if (own.isNotBlank()) right += Bit(if (task(own.toString()) != null) "[ save task ]" else "[ save ]", Ink.WARN, Bit.RESULT) }
                 else if (a != null) right += if (Commands.isHint(a)) Bit(a, Ink.DIM, wrap = true) else Bit("[ $a ]", Ink.WARN, Bit.RESULT, wrap = true)
             }
@@ -590,6 +666,7 @@ open class Keyboard : InputMethodService(), Hands {
                     o.others.forEachIndexed { i, w -> right += Bit(w, Ink.DIM, i) }
                 }
             }
+            tab == Tab.TYPE && Fetch.waiting != null && takesGifs(info) -> right += Bit("[ put the GIF in ]", Ink.WARN, Bit.GIVE)
             reading != null && !secret -> {
                 val one = readFrom.replace('\n', ' ')
                 left += Bit(if (one.length > 8) one.take(4) + "…" else one, Ink.DIM)
@@ -615,26 +692,34 @@ open class Keyboard : InputMethodService(), Hands {
     private fun panel() {
         val bottom = listOf("abc", "del", "enter")
         val press: (String) -> Unit = { b -> when (b) { "del" -> del(); "enter" -> enter(); "abc" -> tab(0); "find" -> { finding = true; refresh() }; 
-            "clear all" -> { store.clips = emptyList(); refresh() }; "edit" -> startActivity(Intent(this, Settings::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); else -> Page.entries.firstOrNull { it.label == b }?.let { page = it; refresh() } } }
+            "online" -> leave(Fetch.search(this, takesGifs(info)))
+            "clear all" -> { store.clips = emptyList(); refresh() }; "edit" -> startActivity(Intent(this, Settings::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); else -> Page.entries.firstOrNull { it.label == b }?.let { page = it; if (it == Page.GIF) openGifs(); refresh() } } }
         val was = cells.visibility == View.VISIBLE
         when {
             full && kana.isNotEmpty() -> cells.show(cands.map { Cells.Item(it.text, ruby(it)) }, 0) { i -> commitKana(i); refresh() }
             tab == Tab.CLIP -> { val l = store.clips; cells.show(l.map { Cells.Item(it) }, 1, listOf("clear all") + bottom, was, press, { i -> store.clips = store.clips - l[i]; refresh() }) { i -> currentInputConnection?.commitText(l[i], 1) } }
             tab == Tab.TEXT -> { val l = store.shortcuts.entries.toList(); cells.show(l.map { Cells.Item(it.value, it.key) }, 1, listOf("edit") + bottom, was, press) { i -> currentInputConnection?.commitText(l[i].value, 1) } }
             tab == Tab.EMOJI && !finding -> {
-                val keep = was && shownPage == page; val others = Page.entries.filter { it != page }.map { it.label }
+                val keep = was && shownPage == page && shownWant == gifWant; val others = Page.entries.filter { it != page }.map { it.label }
                 when (page) {
                     Page.EMOJI -> { val l = shownEmoji(keep); cells.show(l.map { Cells.Item(it) }, 8, others + "find" + bottom, keep, press) { i -> putEmoji(l[i]) } }
                     Page.FACES -> cells.show(Emoji.KAOMOJI.map { Cells.Item(it) }, 3, others + "find" + bottom, keep, press) { i -> putEmoji(Emoji.KAOMOJI[i]) }
                     Page.ART -> cells.show(pictures.map { Cells.Item(it.second, it.first) }, 4, others + bottom, keep, press, pictures = true) { i -> putPicture(pictures[i].second) }
+                    Page.GIF -> {
+                        val foot = others + (if (app != Gifs.SEARCH && Gifs.canSearch(this)) listOf("online") else emptyList()) + bottom
+                        val l = gifs?.let { Gifs.find(it, gifWant) }
+                        if (gifsRead && l == null) cells.show(listOf(Cells.Item(if (Gifs.folder(this) == null) "[ choose the folder with your GIFs ]" else "[ the folder is gone: choose another ]", color = Ink.WARN)), 1, foot, keep, press) { chooseFolder() }
+                        else cells.show(l.orEmpty().map { Cells.Item(it.name, gif = it.at) }, 3, foot, keep, press, pictures = true, empty = if (!gifsRead) "reading the folder…" else if (gifWant.isEmpty()) "no GIFs in the folder yet" else "no GIF with that in its name") { i -> sendGif(l!![i]) }
+                    }
                 }
-                shownPage = page
+                shownPage = page; shownWant = gifWant
             }
             else -> { cells.visibility = View.GONE; face.covered = false; return }
         }
         cells.visibility = View.VISIBLE; face.covered = true
     }
     private var shownPage: Page? = null
+    private var shownWant = ""
     private var emojiList = listOf<String>()
     private fun shownEmoji(keep: Boolean): List<String> { if (!keep || emojiList.isEmpty()) emojiList = store.emoji.take(24).let { r -> r + (emoji?.list ?: emptyList()) }; return emojiList }
 

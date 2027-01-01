@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Types on a virtual phone the way a person would:  python3 phone/test.py <keyboard apk> <helper apk>
+"""Types on a virtual phone the way a person would:  python3 phone/test.py <keyboard apk> <helper apk> <gifs apk>
 It covers what the other tests can't, because it needs a real Android: real touches, the Mozc engine and
-suggestions from a password manager. The helper app is a login page and a pretend password manager.
+suggestions from a password manager, and GIFs handed from app to app. The helper app is a login page and a pretend password manager, and the third app pretends to be CLI GIFs.
 Pictures go to phone/shots. Everything on the phone is made up."""
 import os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
@@ -32,12 +32,12 @@ def screen():
         for t in {n.get('text'), n.get('hint')}:
             if t: out.append((t, (a + c) // 2, (b + d) // 2))
     return out
-def see(t, seconds=20):
+def see(t, seconds=20, whole=False):
     end = time.time() + seconds
     while True:
         now = screen()
         for n in now:
-            if t in n[0]: return n
+            if t.lower() == n[0].lower() if whole else t.lower() in n[0].lower(): return n
         if time.time() > end: raise AssertionError(f'"{t}" was not shown. On the screen: {[n[0] for n in now]}')
         time.sleep(1)
 def tap(x, y): sh(f'input tap {x} {y}'); time.sleep(.3)
@@ -66,9 +66,9 @@ def kana(column, line, dx=0, dy=0):
     sh(f'input swipe {x} {y} {x + dx} {y + dy} 120' if dx or dy else f'input tap {x} {y}'); time.sleep(.3)
 def language(): sh(f'input swipe 350 {row(3)} 620 {row(3)} 150'); time.sleep(1)
 
-def install(apk, helper):
+def install(*apks):
     """install it and choose it"""
-    for a in (apk, helper): adb('install', '-r', a)
+    for a in apks: adb('install', '-r', a)
     # Android hides on-screen keyboards while a real one is connected, and a virtual phone has one.
     sh('settings put secure show_ime_with_hard_keyboard 1; settings put system screen_off_timeout 600000; settings put secure immersive_mode_confirmations confirmed')
     sh(f'ime enable {APP}/.Keyboard; ime set {APP}/.Keyboard; settings put secure autofill_service {HELPER}/.Fill')
@@ -91,9 +91,9 @@ def tabs():
     tap(1080 * 4.5 // 7, y); time.sleep(1); shot('emoji'); tap(140, row(0) + 60); time.sleep(1)
     now = see('Hello 今日')[0]; assert now.strip() != 'Hello 今日', f'no emoji went in: {now}'
     # The "art" button, the first picture, and del to take all of it out again.
-    before = now; tap(270, row(3)); time.sleep(1); shot('art'); tap(135, row(0) + 60); time.sleep(1); shot('picture')
+    before = now; tap(231, row(3)); time.sleep(1); shot('art'); tap(135, row(0) + 60); time.sleep(1); shot('picture')
     now = see('Hello 今日')[0]; assert 'THANKS' in now and now.startswith(before), f'no picture went in: {now}'
-    tap(756, row(3)); time.sleep(1); now = see('Hello 今日')[0]; assert now == before, f'del left some of the picture: {now}'
+    tap(810, row(3)); time.sleep(1); now = see('Hello 今日')[0]; assert now == before, f'del left some of the picture: {now}'
     tap(77, y)
 
 def furigana():
@@ -114,14 +114,36 @@ def passwords():
     asked = sh('logcat -d -s KeyboardTest', ok=False); assert 'the keyboard asked' in asked, f'the password manager says: {asked}'
     tap(110, LINE); see('got: test-user / test-pass', 10); shot('filled')
 
+EMOJI = (1080 * 9 // 14, 2520 - STRIP - 48)
+def online():
+    """a GIF from CLI GIFs goes into a box that takes GIFs, and to the share menu from one that doesn't"""
+    # Leaving the share menu or the folder picker would crash emulator 37.3, as Android saves a picture of them. The helper forbids that.
+    sh(f'dpm set-device-owner {HELPER}/.Owner'); time.sleep(3)
+    _, x, y = see('gif box'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(400, row(3)); time.sleep(1); shot('gif-no-folder')
+    tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 1: image/gif 43'); shown(); shot('gif-online')
+    _, x, y = see('Hello'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
+    now = sh('dumpsys activity activities | grep -i resumed', ok=False); assert 'Chooser' in now, f'the share menu did not open: {now}'
+    sh('input keyevent 4'); see('gif 1')
+
+def folder():
+    """a folder is chosen, and a GIF from it is sent"""
+    one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
+    sh('mkdir -p /sdcard/Pictures/GIFs'); adb('push', str(one), '/sdcard/Pictures/GIFs/happy ball.gif')
+    _, x, y = see('gif 1'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1)
+    # Android's own folder picker, which opens in Pictures.
+    tap(400, row(0)); _, x, y = see('GIFs', whole=True); tap(x, y); time.sleep(2); shot('gif-choosing')
+    _, x, y = see('use this folder'); tap(x, y); _, x, y = see('allow', whole=True); tap(x, y)
+    see('gif 1'); shown(); time.sleep(2); shot('gifs')
+    tap(180, row(0) + 60); see(f'gif 2: image/gif {one.stat().st_size}'); shot('gif-sent')
+
 def settings():
     """the app's own page opens"""
     # Last, because emulator 37.3 crashes when Android saves a picture of an app that is left. The helper turns that off.
     sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on'); shot('settings')
 
-def main(apk, helper):
+def main(*apks):
     failed = []
-    for f in [lambda: install(apk, helper), english, japanese, tabs, furigana, passwords, menu, settings]:
+    for f in [lambda: install(*apks), english, japanese, tabs, furigana, passwords, menu, online, folder, settings]:
         name = f.__doc__ or install.__doc__; start = time.time()
         try: f(); print(f'[x] {name}, {time.time() - start:.0f} s', flush=True)
         except Exception as e:
@@ -130,9 +152,10 @@ def main(apk, helper):
     crash = sh(f'logcat -b crash -d | grep -A12 {APP}', ok=False)
     if crash: failed.append('no crashes'); print(crash[:4000])
     if failed:
+        print('--- native crashes'); print(sh('logcat -b crash -d | grep -E " F (DEBUG|libc) " | head -60; logcat -b main,system -d | grep -iE "TaskSnapshot|has terminated|surfaceflinger.*(died|exit|killed)" | tail -25', ok=False)[:14000])
         print('--- crashes'); print(sh('logcat -b crash -d | tail -45', ok=False)[-12000:])
         print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|Exit zygote|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
         sys.exit(f'{len(failed)} did not work.')
     print('All of it works. Pictures:', *(f'{f.name} {f.stat().st_size // 1024} KB' for f in sorted(SHOTS.glob('*.png'))))
 
-if __name__ == '__main__': main(*sys.argv[1:3])
+if __name__ == '__main__': main(*sys.argv[1:4])

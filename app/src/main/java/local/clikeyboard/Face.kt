@@ -33,7 +33,7 @@ interface Hands {
 
 /** A piece of the prompt line that can be tapped. */
 class Bit(val text: String, val color: Int, val pick: Int = NONE, val ruby: String = "", val wrap: Boolean = false) {
-    companion object { const val NONE = -100; const val TYPED = -1; const val FIX = -2; const val REST = -3; const val MORE = -4; const val RESULT = -5; const val FIND = -6; const val COPY = -7 }
+    companion object { const val NONE = -100; const val TYPED = -1; const val FIX = -2; const val REST = -3; const val MORE = -4; const val RESULT = -5; const val FIND = -6; const val COPY = -7; const val GIVE = -8 }
 }
 
 /** The prompt line, the keys and the status line, all drawn by hand. */

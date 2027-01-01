@@ -2,7 +2,9 @@ package local.clikeyboard.helper
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.app.admin.DeviceAdminReceiver
 import android.app.assist.AssistStructure
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -40,13 +42,21 @@ class Login : Activity() {
         val user = box("user box", View.AUTOFILL_HINT_USERNAME, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = box("pass box", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val plain = EditText(this).apply { hint = "plain box"; minHeight = 160; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+        // A chat app's box, which takes GIFs from a keyboard. It shows what it was given.
+        val gif = EditText(this).apply { hint = "gif box"; id = 7; minHeight = 160; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO; inputType = InputType.TYPE_CLASS_TEXT }
+        var n = 0
+        gif.setOnReceiveContentListener(arrayOf("image/gif")) { _, c ->
+            val at = c.clip.getItemAt(0).uri ?: return@setOnReceiveContentListener c
+            val size = runCatching { contentResolver.openInputStream(at)!!.use { it.readBytes() } }.getOrNull()
+            gif.hint = "gif ${++n}: ${contentResolver.getType(at)} ${size?.size}"; null
+        }
         val watch = object : TextWatcher {
             override fun afterTextChanged(s: Editable) { got.text = "got: ${user.text} / ${pass.text}" }
             override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) {}
         }
         user.addTextChangedListener(watch); pass.addTextChangedListener(watch)
-        setContentView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 200, 40, 0); addView(got); addView(plain); addView(user); addView(pass) })
+        setContentView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 200, 40, 0); addView(got); addView(plain); addView(user); addView(pass); addView(gif) })
     }
 }
 
@@ -72,4 +82,9 @@ class Fill : AutofillService() {
         callback.onSuccess(FillResponse.Builder().addDataset(set.build()).build())
     }
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) = callback.onSuccess()
+}
+
+/** Made the owner of the virtual phone, it forbids pictures of the screen. Android saves one of any app that is left, which crashes emulator 37.3, and Android's own folder picker can't turn that off for itself. */
+class Owner : DeviceAdminReceiver() {
+    override fun onEnabled(c: Context, i: Intent) { getManager(c).setScreenCaptureDisabled(getWho(c), true) }
 }

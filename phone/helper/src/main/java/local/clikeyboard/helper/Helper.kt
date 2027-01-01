@@ -2,7 +2,9 @@ package local.clikeyboard.helper
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.app.admin.DeviceAdminReceiver
 import android.app.assist.AssistStructure
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -80,4 +82,9 @@ class Fill : AutofillService() {
         callback.onSuccess(FillResponse.Builder().addDataset(set.build()).build())
     }
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) = callback.onSuccess()
+}
+
+/** Made the owner of the virtual phone, it forbids pictures of the screen. Android saves one of any app that is left, which crashes emulator 37.3, and Android's own folder picker can't turn that off for itself. */
+class Owner : DeviceAdminReceiver() {
+    override fun onEnabled(c: Context, i: Intent) { getManager(c).setScreenCaptureDisabled(getWho(c), true) }
 }

@@ -93,10 +93,11 @@ open class Keyboard : InputMethodService(), Hands {
         super.onCreate()
         store = Store.of(this)
         thread { Gifs.tidy(this); ready(this) ; main.post { if (::face.isInitialized) refresh() } }
+        Fetch.closed = { here?.let(::comeBack) }
         val clips = getSystemService(ClipboardManager::class.java)
         clips.addPrimaryClipChangedListener(copied)
     }
-    override fun onDestroy() { getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied); store.save(); super.onDestroy() }
+    override fun onDestroy() { Fetch.closed = null; getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied); store.save(); super.onDestroy() }
     private val copied = ClipboardManager.OnPrimaryClipChangedListener {
         val c = runCatching { getSystemService(ClipboardManager::class.java).primaryClip }.getOrNull() ?: return@OnPrimaryClipChangedListener
         if (secret || c.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true) return@OnPrimaryClipChangedListener
@@ -153,7 +154,7 @@ open class Keyboard : InputMethodService(), Hands {
         // What was copied a moment ago still counts in the next box.
         if (!same && !(copy && SystemClock.uptimeMillis() - copyTime < 60_000)) hush()
         if (!same) { tab = Tab.TYPE; own.clear(); finding = false; symbols = false; shift = 0; ctrl = false }
-        if (left?.let { it.isHere(i) && SystemClock.uptimeMillis() - it.time < 600_000 } == true) { left = null; tab = Tab.EMOJI; page = Page.GIF; openGifs() }
+        if (!same && back?.let { it.isHere(i) && SystemClock.uptimeMillis() - it.time < 3000 } == true) showGifs()
         numbers = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE || kind == InputType.TYPE_CLASS_DATETIME
         japanese = !password && store.japanese(app)
         face.height100 = store.height
@@ -557,7 +558,7 @@ open class Keyboard : InputMethodService(), Hands {
         thread { val l = Gifs.list(this, at); main.post { if (turn == gifTurn) { gifs = l; gifsRead = true; refresh() } } }
     }
     private fun takesGifs(i: EditorInfo?) = i?.contentMimeTypes?.any { ClipDescription.compareMimeTypes(Gifs.TYPE, it) } == true
-    private fun leave(i: Intent) { left = info?.let { Left(it.packageName, it.fieldId) }; startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    private fun leave(i: Intent) { left = info?.let { Left(it.packageName, it.fieldId) }; Fetch.open = true; startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     /** Android's own page for choosing a folder. */
     private fun chooseFolder() = leave(Fetch.folder(this))
@@ -576,18 +577,26 @@ open class Keyboard : InputMethodService(), Hands {
         val c = InputContentInfo(Gifs.address(f), ClipDescription("GIF", arrayOf(Gifs.TYPE)))
         if (!takesGifs(box) || currentInputConnection?.commitContent(c, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) != true) startActivity(Gifs.share(f))
     }
-    /** Back from choosing: the keyboard shows again, and a GIF from CLI GIFs goes into the box that was left for it. */
-    override fun onStartInput(i: EditorInfo, again: Boolean) {
-        super.onStartInput(i, again)
-        val turn = ++inputTurn
-        if (left?.isHere(i) != true) return
-        main.postDelayed({ if (turn == inputTurn) requestShowSelf(0) }, 200)
-        val f = Fetch.waiting ?: return
-        if (!takesGifs(i)) return
+    override fun onStartInput(i: EditorInfo, again: Boolean) { super.onStartInput(i, again); inputTurn++; here = i; comeBack(i) }
+    /** The box that has the keyboard, shown or not. */
+    private var here: EditorInfo? = null
+    /** Back from choosing: the keyboard shows again with the GIFs, or puts in the GIF from CLI GIFs.
+     *  Android may start the box again before or after Fetch has its answer, so both of them come here. */
+    private fun comeBack(i: EditorInfo) {
+        if (Fetch.open || left?.isHere(i) != true) return
         // The app gets a moment to settle first.
-        main.postDelayed({ if (turn == inputTurn && Fetch.waiting == f) { Fetch.done(); left = null; tab = Tab.TYPE; give(f, i); refresh() } }, 200)
+        val turn = inputTurn
+        main.postDelayed({
+            if (turn != inputTurn || Fetch.open || left == null) return@postDelayed
+            val f = Fetch.waiting?.takeIf { takesGifs(i) }
+            if (f != null) { Fetch.done(); tab = Tab.TYPE; give(f, i) } else { back = Left(i.packageName, i.fieldId); showGifs() }
+            left = null; requestShowSelf(0); refresh()
+        }, 200)
     }
-    override fun onFinishInput() { inputTurn++; super.onFinishInput() }
+    private fun showGifs() { tab = Tab.EMOJI; page = Page.GIF; openGifs() }
+    /** The box to show the GIFs in, if the keyboard has to come up again for it. */
+    private var back: Left? = null
+    override fun onFinishInput() { inputTurn++; here = null; super.onFinishInput() }
     private var inputTurn = 0
 
     override fun pick(i: Int) {

@@ -41,7 +41,7 @@ class TypingTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @Before fun start() {
-        Store.reset(); Fetch.done(); Keyboard.ready(app)
+        Store.reset(); Fetch.done(); Fetch.open = false; Keyboard.ready(app)
         Keyboard.english!!.learned(emptyMap(), emptyMap())
         board = Robolectric.buildService(Board::class.java).create().get()
         view = board.onCreateInputView()
@@ -273,13 +273,14 @@ class TypingTest {
     }
 
     /** Opens CLI GIFs from the keyboard, and has it pick [name]. */
-    private fun online(name: String, takes: Boolean = true): Fetch {
+    private fun online(name: String, meanwhile: () -> Unit = {}): Fetch {
         val r = android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "local.cligifs"; this.name = "Find" } }
         @Suppress("DEPRECATION") shadowOf(app.packageManager).addResolveInfoForIntent(Gifs.searchApp(), r)
         Robolectric.buildContentProvider(Files::class.java).create("local.cligifs.files")
         gifPage(); moving("29-online"); foot(3, 7); val i = started()!!; assertEquals(Fetch::class.java.name, i.component!!.className)
         val f = Robolectric.buildActivity(Fetch::class.java, i).setup().get(); val ask = shadowOf(f).nextStartedActivityForResult
         assertEquals("local.cligifs", ask.intent.`package`); assertTrue("nothing else is sent: ${ask.intent}", ask.intent.extras == null && ask.intent.clipData == null && ask.intent.data == null)
+        board.onFinishInput(); meanwhile()
         shadowOf(f).receiveResult(ask.intent, android.app.Activity.RESULT_OK, android.content.Intent().setDataAndType(android.net.Uri.parse(name), "image/gif")); settle(); assertTrue(f.isFinishing)
         return f
     }
@@ -289,6 +290,11 @@ class TypingTest {
         assertTrue(bytes(put.single().contentUri).contentEquals(File("src/test/resources/gifs/Blue_spin.gif").readBytes()))
         board.onStartInput(info, false); settle(); assertEquals("only once", 1, put.size)
         gifPage(); assertEquals("it is not listed", "tap here to search", line())
+    }
+    @Test fun gifAfterTheBoxIsBack() {
+        gifs("happy ball.gif"); chat(); val i = info
+        online("content://local.cligifs.files/Blue_spin.gif") { board.onStartInput(i, false); board.onStartInputView(i, false); settle(); assertTrue(put.isEmpty()) }
+        settle(); assertEquals(1, put.size); assertEquals("and it is not offered again", "", line().filter { it == '[' })
     }
     @Test fun gifForAnotherBoxWaitsForATap() {
         gifs("happy ball.gif"); chat(); online("content://local.cligifs.files/Blue_spin.gif"); chat("other.app"); settle(); assertTrue(put.isEmpty()); assertTrue(line(), "put the GIF in" in line()); shot("30-gif-waits")

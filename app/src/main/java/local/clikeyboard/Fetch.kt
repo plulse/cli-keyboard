@@ -52,11 +52,17 @@ class Fetch : Activity() {
             }
         }
     }
+    override fun onDestroy() { super.onDestroy(); if (isFinishing && open) { open = false; closed?.invoke() } }
+    override fun finish() { super.finish(); open = false; closed?.invoke() }
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     companion object {
         private const val FOLDER = "folder"; private const val SEARCH = "search"; private const val TAKES = "takes"
         private val PICTURES = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Pictures")
+        /** True from asking until there is an answer, or none. */
+        var open = false
+        /** Called when that ends. */
+        var closed: (() -> Unit)? = null
         private var found: File? = null
         private var foundTime = 0L
         /** The GIF that was picked in CLI GIFs, for a minute. */

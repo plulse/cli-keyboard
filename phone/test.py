@@ -127,6 +127,7 @@ def folder():
     """a folder is chosen, and a GIF from it is sent"""
     one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
     sh('mkdir -p /sdcard/Pictures/GIFs'); adb('push', str(one), '/sdcard/Pictures/GIFs/happy ball.gif')
+    print('   ', sh(f'dpm set-device-owner {HELPER}/.Owner', ok=False).strip()[:200]); time.sleep(3); print('   ', sh('dumpsys device_policy | grep -i screencapture | head -5', ok=False).strip())
     _, x, y = see('gif 1'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1)
     # Android's own folder picker, which opens in Pictures.
     tap(400, row(0)); _, x, y = see('GIFs', whole=True); tap(x, y); time.sleep(2); shot('gif-choosing')
@@ -150,7 +151,7 @@ def main(*apks):
     crash = sh(f'logcat -b crash -d | grep -A12 {APP}', ok=False)
     if crash: failed.append('no crashes'); print(crash[:4000])
     if failed:
-        print('--- native crashes'); print(sh('logcat -b crash -d | grep -E " F (DEBUG|libc) " | head -60; logcat -b main,system -d | grep -iE "snapshot" | grep -vE "adbd" | tail -25', ok=False)[:14000])
+        print('--- native crashes'); print(sh('logcat -b crash -d | grep -E " F (DEBUG|libc) " | head -60; logcat -b main,system -d | grep -iE "TaskSnapshot|has terminated|surfaceflinger.*(died|exit|killed)" | tail -25', ok=False)[:14000])
         print('--- crashes'); print(sh('logcat -b crash -d | tail -45', ok=False)[-12000:])
         print('--- system'); print(sh('logcat -b system,main -d | grep -E "FATAL EXCEPTION IN SYSTEM|WATCHDOG|GOODBYE|Fatal signal|Exit zygote|KeyboardTest|CLIKeyboard|InlineSugg|AutofillInline" | grep -v adbd | tail -60', ok=False)[-12000:])
         sys.exit(f'{len(failed)} did not work.')

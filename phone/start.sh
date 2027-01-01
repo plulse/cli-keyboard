@@ -17,12 +17,6 @@ printf 'hw.lcd.width=1080\nhw.lcd.height=2520\nhw.lcd.density=420\nhw.ramSize=40
 nohup "$ANDROID_HOME/emulator/emulator" -avd flip -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 4096 -partition-size 8192 -gpu swiftshader_indirect > emulator.txt 2>&1 &
 timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || { tail -40 emulator.txt; exit 1; }
 echo "started after $SECONDS s"
-# Android saves a picture of every app that is left, and that crashes emulator 37.3. This turns it off, and Android reads it as it starts.
-a() { timeout 60 "$ANDROID_HOME/platform-tools/adb" "$@" < /dev/null 2>&1; }
-a root || true; a wait-for-device || true
-a shell 'cmd overlay fabricate --target android --name nopictures android:bool/config_disableTaskSnapshots 0x12 0xffffffff; cmd overlay enable --user 0 com.android.shell:nopictures; cmd overlay lookup android android:bool/config_disableTaskSnapshots; setprop sys.boot_completed 0; stop; start' || true
-a shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || true
-echo "no pictures of apps after $SECONDS s: $(a shell 'cmd overlay lookup android android:bool/config_disableTaskSnapshots')"
 # It says it is ready while it is still busy. Wait until the system has stayed up for a while.
 A=$ANDROID_HOME/platform-tools/adb; P=; N=0; END=$((SECONDS + 240))
 while [ $N -lt 10 ]; do

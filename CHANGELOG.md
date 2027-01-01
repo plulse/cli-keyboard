@@ -1,3 +1,9 @@
+## 0.4.0 (build 8)
+- GIFs: `gif` in the emoji tab shows the GIFs in a folder you choose. A tap sends one, and the top line finds them by file name. The keyboard still has no permissions.
+- Android doesn't allow the Download folder itself, but a folder inside it or in Pictures works. You can change the folder in the app.
+- An app that takes no GIFs from a keyboard gets Android's share menu instead.
+- With CLI GIFs installed, `online` searches for more and puts the one you pick in the text box. Nothing you typed is sent to it.
+
 ## 0.3.0 (build 7)
 - Pictures: `art` in the emoji tab has 49 pictures made of text and emoji, such as a rabbit holding a sign, a cat hug, a bouquet and a big OK. A tap types the whole picture, and del straight after takes all of it out.
 - They are ordinary text, so the words in them can be changed after typing. Some can look a little crooked in an app with a different font.

@@ -129,6 +129,24 @@ def online():
     now = sh('dumpsys activity activities | grep -i resumed', ok=False); assert 'Chooser' in now, f'the share menu did not open: {now}'
     sh('input keyevent 4'); see('gif 1')
 
+def many(rounds=22):
+    """many GIFs, one after another"""
+    bad = 0
+    for i in range(rounds):
+        sh('logcat -c', ok=False)
+        try: gif_page('gif '); tap(135, row(3)); _, x, y = see(f'pick for {APP}'); time.sleep(1); tap(x, y); time.sleep(6)
+        except Exception as e: print('round', i, 'broke', str(e)[:300])
+        log = sh('logcat -d -v time -s TRY:I', ok=False); n = log.count('box given')
+        ok = n == 1 and 'Chooser' not in sh('dumpsys activity activities | grep -i resumed', ok=False)
+        print('round', i, 'ok' if ok else f'BAD given {n}', re.findall(r'attempt.*?ms', log), flush=True)
+        if not ok or i == 0:
+            bad += not ok; print(log, flush=True)
+            print(sh("logcat -d -v time | grep -E 'RemoteInputConnection|InputConnection|InputMethodManager|Skipped|START u0|ANR' | cut -c1-260 | tail -30", ok=False), flush=True)
+    print(bad, 'bad of', rounds, flush=True)
+def busy():
+    """many GIFs on a busy phone"""
+    sh('for i in 1 2 3 4 5 6 7 8 9 10; do (yes > /dev/null 2>&1 &) ; done', ok=False); many(14)
+
 def folder():
     """a folder is chosen, and a GIF from it is sent"""
     one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
@@ -145,7 +163,7 @@ def settings():
     """the app's own page opens"""
     sh(f'am start -n {APP}/.Settings'); see('CLI Keyboard is on'); shot('settings')
 
-PARTS = [english, japanese, tabs, furigana, passwords, menu, online, folder, settings]
+PARTS = [english, japanese, tabs, furigana, passwords, menu, online, many, busy, folder, settings]
 # These start from the text that another part typed.
 NEEDS = {japanese: [english], tabs: [english, japanese], furigana: [english, japanese]}
 

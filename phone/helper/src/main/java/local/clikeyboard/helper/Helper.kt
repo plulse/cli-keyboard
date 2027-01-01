@@ -47,6 +47,7 @@ class Login : Activity() {
         var n = 0
         gif.setOnReceiveContentListener(arrayOf("image/gif")) { _, c ->
             val at = c.clip.getItemAt(0).uri ?: return@setOnReceiveContentListener c
+            Log.i("TRY", "box given")
             val size = runCatching { contentResolver.openInputStream(at)!!.use { it.readBytes() } }.getOrNull()
             gif.hint = "gif ${++n}: ${contentResolver.getType(at)} ${size?.size}"; null
         }

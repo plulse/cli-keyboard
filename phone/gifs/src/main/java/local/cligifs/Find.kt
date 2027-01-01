@@ -16,13 +16,15 @@ class Find : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         setRecentsScreenshotEnabled(false)
-        setContentView(Button(this).apply {
+        val typed = android.widget.EditText(this)
+        setContentView(android.widget.LinearLayout(this).apply { orientation = 1; setPadding(0, 200, 0, 0); addView(typed); addView(Button(this@Find).apply {
             text = "pick for $callingPackage"
             setOnClickListener {
                 if (callingPackage == "local.clikeyboard") setResult(RESULT_OK, Intent().setDataAndType(Uri.parse("content://local.cligifs.files/one.gif"), "image/gif").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 finish()
             }
-        })
+        }) })
+        window.setSoftInputMode(5); typed.requestFocus()
     }
 }
 

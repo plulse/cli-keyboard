@@ -582,7 +582,7 @@ open class Keyboard : InputMethodService(), Hands {
     }
     /** Hands the GIF to the app, or opens Android's share menu if the app takes none from a keyboard. */
     private fun give(f: File, box: EditorInfo) { if (!put(f, box)) startActivity(Gifs.share(f)) }
-    override fun onStartInput(i: EditorInfo, again: Boolean) { super.onStartInput(i, again); inputTurn++; here = i; comeBack(i) }
+    override fun onStartInput(i: EditorInfo, again: Boolean) { super.onStartInput(i, again); inputTurn++; here = i; android.util.Log.i("TRY", "t$inputTurn start ${i.packageName}"); comeBack(i) }
     /** The box that has the keyboard, shown or not. */
     private var here: EditorInfo? = null
     /** Back from choosing: the keyboard shows again with the GIFs, or puts in the GIF from CLI GIFs.
@@ -596,7 +596,8 @@ open class Keyboard : InputMethodService(), Hands {
             val f = Fetch.waiting?.takeIf { takesGifs(i) }
             if (f != null) {
                 val start = SystemClock.uptimeMillis()
-                if (put(f, i)) Fetch.done()
+                val ok = put(f, i); android.util.Log.i("TRY", "attempt ${tries + 1} $ok after ${SystemClock.uptimeMillis() - start} ms")
+                if (ok) Fetch.done()
                 // An app that has just come back often starts its box twice, and the first one is dead before Android says so. So this tries again.
                 // After a slow no the GIF may still arrive, so it isn't sent twice. Then, and if it never works, the top line offers it.
                 else if (++tries < 10 && SystemClock.uptimeMillis() - start < 1000) { comeBack(i); return@postDelayed }

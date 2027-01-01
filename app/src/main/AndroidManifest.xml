@@ -2,6 +2,7 @@
     <!-- No permissions at all: above all, no internet. -->
     <queries>
         <package android:name="local.clilauncher" />
+        <package android:name="local.cligifs" />
     </queries>
     <application android:label="CLI Keyboard" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_backup"
         android:theme="@style/Cli" android:supportsRtl="false">
@@ -15,6 +16,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".Fetch" android:exported="false" android:theme="@style/Unseen" android:excludeFromRecents="true" android:taskAffinity="" />
+        <provider android:name=".GifFiles" android:authorities="local.clikeyboard.gifs" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".Reader" android:exported="true" android:label="CLI furigana" android:theme="@style/Pop" android:excludeFromRecents="true" android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />

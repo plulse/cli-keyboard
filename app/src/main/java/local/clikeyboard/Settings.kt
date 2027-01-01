@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.Settings as Phone
 import android.text.InputType
 import android.view.View
@@ -32,8 +33,10 @@ class Settings : Activity() {
         setContentView(scroll)
         draw()
     }
-    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && ::state.isInitialized) state.text = status() }
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && ::state.isInitialized) { state.text = status(); folder.text = folderLine() } }
     private lateinit var state: TextView
+    private lateinit var folder: TextView
+    private fun folderLine() = "folder: " + (Gifs.folder(this)?.let { DocumentsContract.getTreeDocumentId(it).substringAfter(':').ifEmpty { "chosen" } } ?: "none yet")
 
     private fun status(): String {
         val m = getSystemService(InputMethodManager::class.java)
@@ -75,6 +78,11 @@ class Settings : Activity() {
         for ((k, v) in store.shortcuts) button("$k = ${v.replace('\n', ' ').take(40)}") { editShortcut(k, v) }
         button("+ add") { editShortcut("", "") }
 
+        title("gifs")
+        page.addView(words("The GIFs in this folder show under gif in the emoji tab. Android doesn't allow the Download folder itself, but a folder inside it or in Pictures works.", Ink.DIM))
+        folder = words(folderLine()); page.addView(folder)
+        button("choose the folder") { startActivity(Fetch.folder(this)) }
+
         title("learned words")
         val known = store.words.filter { it.value >= 2 }
         page.addView(words(if (known.isEmpty()) "None yet. A new word is learned the second time you use it." else "Tap a word to forget it.", Ink.DIM))
@@ -83,7 +91,7 @@ class Settings : Activity() {
         Keyboard.engine?.let { e -> button("forget Japanese choices") { ask("Forget which kanji you picked before?") { e.forgetAll() } } }
 
         title("backup")
-        page.addView(words("Settings, shortcuts and learned words. Not the clipboard, or your kanji choices.", Ink.DIM))
+        page.addView(words("Settings, shortcuts and learned words. Not the clipboard, your kanji choices or the GIF folder.", Ink.DIM))
         button("save to a file") { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, "cli-keyboard-backup.json").addCategory(Intent.CATEGORY_OPENABLE), 1) }
         button("load from a file") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 2) }
 

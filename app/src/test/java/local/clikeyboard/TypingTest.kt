@@ -41,7 +41,7 @@ class TypingTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @Before fun start() {
-        Store.reset(); Keyboard.ready(app)
+        Store.reset(); Fetch.done(); Keyboard.ready(app)
         Keyboard.english!!.learned(emptyMap(), emptyMap())
         board = Robolectric.buildService(Board::class.java).create().get()
         view = board.onCreateInputView()
@@ -181,15 +181,15 @@ class TypingTest {
 
     @Test fun shortcuts() { Store.of(app).shortcuts = mapOf(";addr" to "1 Test St"); type("a "); key("n", dy = 90f); type("addr "); assertEquals("A 1 Test St ", text) }
     @Test fun emojiPanel() { tab(4); shot("6-emoji"); touch(300f, 50f); type("cat"); shot("7-emoji-find"); touch(1000f, 50f); assertTrue(text, text.isNotEmpty()) }
+    private fun cells(x: Float, y: Float) { val c = find<Cells>(view)!!; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(clock, clock, a, x, y, 0).let { c.onTouchEvent(it); it.recycle() }; pass(400); lay() }
+    private fun foot(i: Int, of: Int) = cells((i + .5f) * 1080 / of, find<Cells>(view)!!.height - 60f)
     @Test fun pictures() {
-        fun cells(x: Float, y: Float) { val c = find<Cells>(view)!!; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(clock, clock, a, x, y, 0).let { c.onTouchEvent(it); it.recycle() }; pass(400); lay() }
-        fun foot(i: Int, of: Int) = cells((i + .5f) * 1080 / of, find<Cells>(view)!!.height - 60f)
         val first = Keyboard.pictures[0].second
-        tab(4); foot(1, 6); shot("20-art"); assertEquals("tap to type, del takes it out", line())
-        cells(100f, 100f); assertEquals("nothing is added to an empty box", first, text); foot(3, 5); assertEquals("del takes all of it out", "", text)
-        box.setText("hi"); box.setSelection(2); cells(100f, 100f); assertEquals("it starts on its own line", "hi\n$first", text); foot(3, 5); assertEquals("hi", text)
-        cells(100f, 100f); foot(2, 5); type("a"); key("del"); key("del"); assertTrue("after typing, del takes one thing", text.length > first.length - 5 && text != "hi\n$first")
-        board.tab(4); foot(1, 5); shot("21-faces"); foot(0, 6); shot("6-emoji"); foot(1, 6)
+        tab(4); foot(1, 7); shot("20-art"); assertEquals("tap to type, del takes it out", line())
+        cells(100f, 100f); assertEquals("nothing is added to an empty box", first, text); foot(4, 6); assertEquals("del takes all of it out", "", text)
+        box.setText("hi"); box.setSelection(2); cells(100f, 100f); assertEquals("it starts on its own line", "hi\n$first", text); foot(4, 6); assertEquals("hi", text)
+        cells(100f, 100f); foot(3, 6); type("a"); key("del"); key("del"); assertTrue("after typing, del takes one thing", text.length > first.length - 5 && text != "hi\n$first")
+        board.tab(4); foot(1, 6); shot("21-faces"); foot(0, 7); shot("6-emoji"); foot(1, 7)
         val c = find<Cells>(view)!!; repeat(5) { n ->
             var y = 600f; fun move(a: Int) { MotionEvent.obtain(clock, clock + 9000, a, 500f, y, 0).let { c.onTouchEvent(it); it.recycle() } }
             move(MotionEvent.ACTION_DOWN); repeat(6) { y -= 90; move(MotionEvent.ACTION_MOVE) }; move(MotionEvent.ACTION_CANCEL); lay(); shot("22-art-$n")
@@ -211,4 +211,97 @@ class TypingTest {
     }
     @Test fun clipPanel() { Store.of(app).clips = listOf("first", "second\nline"); tab(1); shot("8-clip") }
     @Test fun backupComesBack() { val s = Store.of(app); s.learn("hey", "plulse", true, 3); s.shortcuts = mapOf(";a" to "b"); val b = s.backup(); s.forgetAll(); s.shortcuts = emptyMap(); assertTrue(s.restore(b)); assertEquals(3, s.words["plulse"]); assertEquals("b", s.shortcuts[";a"]); assertTrue(!s.restore("{}")) }
+
+    // GIFs.
+
+    /** A pretend folder on the phone, and the pretend files of CLI GIFs. */
+    class Files : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(u: android.net.Uri) = "image/gif"
+        override fun query(u: android.net.Uri, want: Array<out String>?, s: String?, a: Array<out String>?, o: String?): android.database.Cursor {
+            if (gone) throw SecurityException("no permission")
+            return android.database.MatrixCursor(want!!).apply { files.forEachIndexed { i, f -> addRow(arrayOf<Any>("primary:G/$f", f, if (f.endsWith(".gif")) "image/gif" else "image/png", 1000L - i)) } }
+        }
+        override fun openFile(u: android.net.Uri, mode: String): android.os.ParcelFileDescriptor {
+            val name = u.lastPathSegment!!.substringAfterLast('/')
+            return android.os.ParcelFileDescriptor.open(if (name == "not.gif") File("build.gradle.kts") else File("src/test/resources/gifs/${name.replace("猫の線", "line")}"), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        override fun insert(u: android.net.Uri, v: android.content.ContentValues?): android.net.Uri? = null
+        override fun update(u: android.net.Uri, v: android.content.ContentValues?, s: String?, a: Array<out String>?) = 0
+        override fun delete(u: android.net.Uri, s: String?, a: Array<out String>?) = 0
+        companion object { var files = listOf<String>(); var gone = false }
+    }
+    private val tree = "content://test.files/tree/primary%3AG"
+    private val put = ArrayList<android.view.inputmethod.InputContentInfo>()
+    private fun gifs(vararg names: String) { Files.files = names.toList(); Files.gone = false; Robolectric.buildContentProvider(Files::class.java).create("test.files"); Robolectric.buildContentProvider(GifFiles::class.java).create("local.clikeyboard.gifs"); Store.of(app).gifs = tree }
+    /** A box that takes GIFs, as chat apps have. */
+    private fun chat(name: String = "chat.app", field: Int = 7) {
+        open(InputType.TYPE_CLASS_TEXT, name); info.fieldId = field; info.contentMimeTypes = arrayOf("image/*")
+        board.line = object : android.view.inputmethod.InputConnectionWrapper(board.line, false) { override fun commitContent(c: android.view.inputmethod.InputContentInfo, flags: Int, o: android.os.Bundle?): Boolean { put += c; return true } }
+        board.onStartInput(info, false); board.onStartInputView(info, false); lay()
+    }
+    private fun gifPage() { tab(0); tab(4); if (face.sign != "gif>") foot(2, 7); settle() }
+    /** Each GIF is only read once it has to be drawn. */
+    private fun moving(name: String) { view.draw(Canvas(Bitmap.createBitmap(1080, view.measuredHeight, Bitmap.Config.ARGB_8888))); settle(); shot(name) }
+    private fun started(): android.content.Intent? = shadowOf(app).nextStartedActivity
+    private fun bytes(u: android.net.Uri) = app.contentResolver.openInputStream(u)!!.use { it.readBytes() }
+
+    @Test fun gifsFromTheFolder() {
+        gifs("happy ball.gif", "photo.png", "Blue_spin.gif", "猫の線.gif"); chat(); gifPage(); moving("23-gifs")
+        assertEquals("gif>", face.sign); assertEquals("tap here to search", line())
+        val drawn = android.graphics.BitmapFactory.decodeFile("build/shots/23-gifs.png"); assertTrue("the GIFs are drawn", (0 until 360 step 2).any { x -> (110 until 340 step 2).any { y -> drawn.getPixel(x, y).let { it shr 16 and 255 > 200 && it and 255 < 60 } } })
+        cells(100f, 100f); settle()
+        val c = put.single(); assertEquals("image/gif", c.description.getMimeType(0))
+        assertTrue("the app gets the GIF", bytes(c.contentUri).contentEquals(File("src/test/resources/gifs/happy ball.gif").readBytes()))
+        assertTrue("its name and folder stay here: ${c.contentUri}", "ball" !in c.contentUri.toString() && "ball" !in c.description.label)
+        touch(300f, 50f); assertEquals("[ 3 found ]", line().trim()); type("spin"); assertEquals("spin [ 1 found ]", line()); shot("24-gif-find"); key("enter"); settle(); moving("25-gifs-found")
+        assertEquals("spin: 1 of 3", line()); cells(100f, 100f); settle()
+        assertTrue(bytes(put.last().contentUri).contentEquals(File("src/test/resources/gifs/Blue_spin.gif").readBytes())); assertEquals("nothing is typed", "", text)
+    }
+    @Test fun gifsAreShared() {
+        gifs("happy ball.gif"); gifPage(); assertEquals("tap here to search a tap opens share", line()); moving("26-gif-share"); cells(100f, 100f); settle()
+        val i = started()!!; assertEquals("android.intent.action.CHOOSER", i.action); val to = i.getParcelableExtra("android.intent.extra.INTENT", android.content.Intent::class.java)!!
+        assertEquals("image/gif", to.type); assertTrue(to.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0); assertTrue(bytes(to.clipData!!.getItemAt(0).uri).isNotEmpty())
+    }
+    @Test fun noGifFolder() {
+        chat(); gifPage(); shot("27-no-folder"); cells(400f, 60f); assertEquals(Fetch::class.java.name, started()!!.component!!.className)
+        val f = Robolectric.buildActivity(Fetch::class.java, Fetch.folder(app)).setup().get(); val ask = shadowOf(f).nextStartedActivityForResult; assertEquals("android.intent.action.OPEN_DOCUMENT_TREE", ask.intent.action)
+        gifs("happy ball.gif"); Store.of(app).gifs = null
+        shadowOf(f).receiveResult(ask.intent, android.app.Activity.RESULT_OK, android.content.Intent().setData(android.net.Uri.parse(tree))); assertTrue(f.isFinishing); assertEquals(tree, Store.of(app).gifs)
+        board.onStartInput(info, false); board.onStartInputView(info, false); settle(); assertEquals("back on the gif page", "gif>", face.sign); assertEquals("tap here to search", line())
+        Files.gone = true; gifPage(); assertEquals("your own GIFs, from a folder", line()); shot("28-folder-gone"); cells(400f, 60f); assertEquals(Fetch::class.java.name, started()!!.component!!.className)
+    }
+
+    /** Opens CLI GIFs from the keyboard, and has it pick [name]. */
+    private fun online(name: String, takes: Boolean = true): Fetch {
+        val r = android.content.pm.ResolveInfo().apply { activityInfo = android.content.pm.ActivityInfo().apply { packageName = "local.cligifs"; this.name = "Find" } }
+        @Suppress("DEPRECATION") shadowOf(app.packageManager).addResolveInfoForIntent(Gifs.searchApp(), r)
+        Robolectric.buildContentProvider(Files::class.java).create("local.cligifs.files")
+        gifPage(); moving("29-online"); foot(3, 7); val i = started()!!; assertEquals(Fetch::class.java.name, i.component!!.className)
+        val f = Robolectric.buildActivity(Fetch::class.java, i).setup().get(); val ask = shadowOf(f).nextStartedActivityForResult
+        assertEquals("local.cligifs", ask.intent.`package`); assertTrue("nothing else is sent: ${ask.intent}", ask.intent.extras == null && ask.intent.clipData == null && ask.intent.data == null)
+        shadowOf(f).receiveResult(ask.intent, android.app.Activity.RESULT_OK, android.content.Intent().setDataAndType(android.net.Uri.parse(name), "image/gif")); settle(); assertTrue(f.isFinishing)
+        return f
+    }
+    @Test fun gifFromTheSearchApp() {
+        gifs("happy ball.gif"); chat(); online("content://local.cligifs.files/Blue_spin.gif"); assertTrue("not before the box is back", put.isEmpty())
+        board.onStartInput(info, false); board.onStartInputView(info, false); settle()
+        assertTrue(bytes(put.single().contentUri).contentEquals(File("src/test/resources/gifs/Blue_spin.gif").readBytes()))
+        board.onStartInput(info, false); settle(); assertEquals("only once", 1, put.size)
+        gifPage(); assertEquals("it is not listed", "tap here to search", line())
+    }
+    @Test fun gifForAnotherBoxWaitsForATap() {
+        gifs("happy ball.gif"); chat(); online("content://local.cligifs.files/Blue_spin.gif"); chat("other.app"); settle(); assertTrue(put.isEmpty()); assertTrue(line(), "put the GIF in" in line()); shot("30-gif-waits")
+        touch(950f, 50f); assertEquals(1, put.size); assertTrue("put the GIF in" !in line())
+        gifs("happy ball.gif"); chat(); online("content://local.cligifs.files/Blue_spin.gif"); pass(61_000); chat(); settle(); assertEquals("not after a minute", 1, put.size)
+    }
+    @Test fun onlyRealGifsFromTheSearchApp() {
+        gifs("happy ball.gif"); chat(); online("content://local.cligifs.files/not.gif"); assertEquals(null, Fetch.waiting)
+        online("content://test.files/Blue_spin.gif"); assertEquals("not another app's file", null, Fetch.waiting)
+    }
+    @Test fun copiesOfGifsGo() {
+        gifs("happy ball.gif"); val at = android.net.Uri.parse("$tree/document/primary%3AG%2Fhappy%20ball.gif")
+        val f = Gifs.copy(app, at)!!; Gifs.tidy(app); assertTrue(f.exists()); f.setLastModified(System.currentTimeMillis() - 700_000); Gifs.tidy(app); assertTrue(!f.exists())
+        for (bad in listOf("content://local.clikeyboard.gifs/..%2F..%2Fshared_prefs%2Fkeyboard.xml", "content://local.clikeyboard.gifs/learned.json")) assertTrue(bad, runCatching { bytes(android.net.Uri.parse(bad)) }.isFailure)
+    }
 }

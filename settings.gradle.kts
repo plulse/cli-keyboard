@@ -4,6 +4,8 @@ dependencyResolutionManagement { repositories { google(); maven("https://maven-c
 rootProject.name = "cli-keyboard"
 include(":app")
 
-// Only for the test on a virtual phone: a login page and a pretend password manager.
+// Only for the test on a virtual phone: a login page with a pretend password manager, and a pretend CLI GIFs.
 include(":helper")
 project(":helper").projectDir = file("phone/helper")
+include(":gifs")
+project(":gifs").projectDir = file("phone/gifs")

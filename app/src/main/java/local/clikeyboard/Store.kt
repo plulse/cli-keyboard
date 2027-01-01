@@ -45,6 +45,11 @@ class Store private constructor(c: Context) {
         get() = prefs.getInt("height", 100)
         set(v) = prefs.edit().putInt("height", v.coerceIn(70, 140)).apply()
 
+    /** The address of the folder with the person's GIFs. It is not in a backup, as Android's permission for it can't be. */
+    var gifs: String?
+        get() = prefs.getString("gifs", null)
+        set(v) = prefs.edit().putString("gifs", v).apply()
+
     fun japanese(app: String): Boolean = app in prefs.getStringSet("japanese", emptySet())!!
     fun japanese(app: String, on: Boolean) { val s = prefs.getStringSet("japanese", emptySet())!!.toMutableSet(); if (if (on) s.add(app) else s.remove(app)) prefs.edit().putStringSet("japanese", s).apply() }
 

@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Pretend CLI GIFs" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name=".Find" android:exported="true">
+            <intent-filter>
+                <action android:name="local.cligifs.FIND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".Files" android:authorities="local.cligifs.files" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

@@ -68,12 +68,12 @@ jobs:
         run: |
           # Both at once, because each takes over a minute and a half.
           phone/start.sh > start.txt 2>&1 & PHONE=$!
-          ./gradlew :app:assembleDebug :helper:assembleDebug -Pabi=x86_64 > build.txt 2>&1 || { tail -50 build.txt; exit 1; }
+          ./gradlew :app:assembleDebug :helper:assembleDebug :gifs:assembleDebug -Pabi=x86_64 > build.txt 2>&1 || { tail -50 build.txt; exit 1; }
           echo "built after $SECONDS s"
           ./gradlew --stop > /dev/null
           wait $PHONE || { cat start.txt; exit 1; }
           cat start.txt; echo "ready after $SECONDS s"
-      - run: python3 phone/test.py app/build/outputs/apk/debug/app-debug.apk phone/helper/build/outputs/apk/debug/helper-debug.apk
+      - run: python3 phone/test.py app/build/outputs/apk/debug/app-debug.apk phone/helper/build/outputs/apk/debug/helper-debug.apk phone/gifs/build/outputs/apk/debug/gifs-debug.apk
       - name: Pictures
         if: always()
         continue-on-error: true

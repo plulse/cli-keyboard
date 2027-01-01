@@ -117,6 +117,8 @@ def passwords():
 EMOJI = (1080 * 9 // 14, 2520 - STRIP - 48)
 def online():
     """a GIF from CLI GIFs goes into a box that takes GIFs, and to the share menu from one that doesn't"""
+    # Leaving the share menu or the folder picker would crash emulator 37.3, as Android saves a picture of them. The helper forbids that.
+    sh(f'dpm set-device-owner {HELPER}/.Owner'); time.sleep(3)
     _, x, y = see('gif box'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(400, row(3)); time.sleep(1); shot('gif-no-folder')
     tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); see('gif 1: image/gif 43'); shown(); shot('gif-online')
     _, x, y = see('Hello'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1); tap(540, row(3)); _, x, y = see(f'pick for {APP}'); tap(x, y); time.sleep(4); shot('gif-share-menu')
@@ -127,7 +129,6 @@ def folder():
     """a folder is chosen, and a GIF from it is sent"""
     one = Path(__file__).parent.parent / 'app/src/test/resources/gifs/happy ball.gif'
     sh('mkdir -p /sdcard/Pictures/GIFs'); adb('push', str(one), '/sdcard/Pictures/GIFs/happy ball.gif')
-    print('   ', sh(f'dpm set-device-owner {HELPER}/.Owner', ok=False).strip()[:200]); time.sleep(3); print('   ', sh('dumpsys device_policy | grep -i screencapture | head -5', ok=False).strip())
     _, x, y = see('gif 1'); tap(x, y); shown(); tap(*EMOJI); time.sleep(1)
     # Android's own folder picker, which opens in Pictures.
     tap(400, row(0)); _, x, y = see('GIFs', whole=True); tap(x, y); time.sleep(2); shot('gif-choosing')
